@@ -2,7 +2,7 @@ test:
   service: Disk
   root: <%= Rails.root.join("tmp/storage") %>
 
-# 開発環境は S3 互換の MinIO を docker-compose で立てて使う。
+# 開発環境は S3 互換の Floci を docker-compose で立てて使う。
 # 本番(Aurora MySQL + S3)と同じ ActiveStorage S3 service を通す事で
 # Multipart Upload や CRC32 チェックサム検証も含めて挙動が一致する。
 amazon_minio:

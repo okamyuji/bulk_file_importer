@@ -49,6 +49,24 @@ RSpec.describe CsvRowMapper do
       }.to raise_error(CsvRowMapper::RowError, /not a decimal/)
     end
 
+    it "raises RowError on a decimal whose exponent is too large to write out" do
+      %w[1e1000 1e-1002 1e1000000].each do |price|
+        row = valid_row.merge("unit_price" => price)
+        expect { described_class.call(target_kind: "sales_record", row: row, base_key: "x") }.to raise_error(
+          CsvRowMapper::RowError,
+          "unit_price is out of range: #{price.inspect}",
+        )
+      end
+    end
+
+    it "accepts a decimal at the exponent limit" do
+      %w[1e999 1e-1001].each do |price|
+        attrs =
+          described_class.call(target_kind: "sales_record", row: valid_row.merge("unit_price" => price), base_key: "x")
+        expect(attrs[:unit_price]).to eq(BigDecimal(price))
+      end
+    end
+
     it "gives identical rows the same idempotency_key but different base_keys yield different keys" do
       a = described_class.call(target_kind: "sales_record", row: valid_row, base_key: "one")
       b = described_class.call(target_kind: "sales_record", row: valid_row, base_key: "two")

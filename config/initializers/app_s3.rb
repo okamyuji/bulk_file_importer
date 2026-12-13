@@ -4,7 +4,7 @@
 require "aws-sdk-s3"
 
 # Wraps Aws::S3::Client so endpoint/bucket come from env and tests can swap it.
-# Dev/test point at LocalStack (explicit credentials); prod/ECS uses IAM task role
+# Dev/test point at an S3-compatible emulator (explicit credentials); prod/ECS uses IAM task role
 # via the SDK's default credential chain (no explicit keys needed).
 module AppS3
   class << self

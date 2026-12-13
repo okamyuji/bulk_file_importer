@@ -30,12 +30,24 @@ RSpec.describe CsvChunkSplitter do
   it "reports a row that is not UTF-8 as an input error" do
     shift_jis = "東京\n".encode("Shift_JIS").b
 
-    ["h\n".b + shift_jis, "h\na,".b + shift_jis, "h\nabc\xFF\n".b].each do |bytes|
+    ["h".b + shift_jis, "h\n".b + shift_jis, "h\na,".b + shift_jis, "h\nabc\xFF\n".b].each do |bytes|
       expect { call(StringIO.new(bytes.force_encoding("UTF-8"))) }.to raise_error(
         FileImport::InputError,
         "CSV is not valid UTF-8",
       )
     end
+  end
+
+  it "rejects a file whose lines end with CR only instead of importing nothing" do
+    expect { call(StringIO.new("h1,h2\rv1,v2\r")) }.to raise_error(
+      FileImport::InputError,
+      "CSV lines must end with LF or CRLF",
+    )
+  end
+
+  it "accepts a CRLF file and a header that ends with CR" do
+    expect(call(StringIO.new("h1,h2\r\nv1,v2\r\n")).total_rows).to eq(1)
+    expect(call(StringIO.new("h1,h2\r")).total_rows).to eq(0)
   end
 
   it "produces a single chunk for an under-size file" do

@@ -16,7 +16,7 @@ CSVは行単位でチャンク分割してDBへupsertし、バイナリは8MB単
 | データベース | MySQL 8.0（開発環境はDockerコンテナ、本番はAurora MySQL） |
 | ジョブキュー | Solid Queue（Rails 8の標準機能） |
 | リアルタイム通信 | Solid Cable（ActionCable） |
-| ファイルストレージ | ActiveStorageとaws-sdk-s3を併用してS3へ保存します（開発環境ではS3互換のMinIOを使用します。バイナリはS3 Multipart Upload Copyで再結合します） |
+| ファイルストレージ | ActiveStorageとaws-sdk-s3を併用してS3へ保存します（開発環境ではS3互換のFlociを使用します。バイナリはS3 Multipart Upload Copyで再結合します） |
 | ファイル分類 | Marcel + 拡張子チェックでCSVとバイナリを判別し、CSVはヘッダ整合性も検証します |
 | フロントエンド | Vite 7 + React 19 + TypeScript + Tailwind CSS v4 + react-dropzone |
 | 認証 | DeviseとDevise-JWTを組み合わせたBearerトークン認証です（トランザクションでJWT発行失敗時のorphan accountを防止しています） |
@@ -52,7 +52,7 @@ make setup
 # Rubyの依存パッケージをインストールします
 bundle install
 
-# MinIOコンテナを起動します（S3互換のストレージとして使用します）
+# Flociコンテナを起動します（S3互換のストレージとして使用します）
 docker compose up -d
 
 # データベースを作成し、マイグレーションを実行します
@@ -87,8 +87,8 @@ make dev
 | `make lint` | RuboCopとESLintのみを実行します |
 | `make typecheck` | SorbetとTypeScriptの型検査を実行します |
 | `make format` | RubyファイルをSyntax Treeで、JS/TSファイルをPrettierで自動整形します |
-| `make up` | MinIO（S3互換）のDockerコンテナを起動します |
-| `make down` | MinIO（S3互換）のDockerコンテナを停止します |
+| `make up` | Floci（S3互換）のDockerコンテナを起動します |
+| `make down` | Floci（S3互換）のDockerコンテナを停止します |
 | `make migrate` | データベースマイグレーションを実行します |
 | `make console` | Railsコンソールを開きます |
 | `make build` | 本番用のDockerイメージ（webとworker）をビルドします |
@@ -191,7 +191,7 @@ make quality
 
 ### 前提
 
-- `make setup` が終わっていること（MinIOとMySQLのコンテナを起動し、`bin/rails db:prepare` を完了した状態）
+- `make setup` が終わっていること（FlociとMySQLのコンテナを起動し、`bin/rails db:prepare` を完了した状態）
 - `make dev` で、Rails、Solid Queue、Viteが起動していること
 
 ### 一括実行

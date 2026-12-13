@@ -30,6 +30,8 @@ class CsvChunkSplitter
   def call
     header = @io.gets
     raise FileImport::InputError, "CSV is empty or has no header" if header.nil? || blank_line?(header)
+    # getsはCRで区切らないため、ファイル全体が見出しになり0行で完了してしまう。
+    raise FileImport::InputError, "CSV lines must end with LF or CRLF" if header.chomp.include?("\r")
 
     buffer = []
     row_number = 0
