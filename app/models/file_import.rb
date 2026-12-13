@@ -15,7 +15,7 @@ class FileImport < ApplicationRecord
   has_one :binary_asset, dependent: :destroy
   has_one_attached :source_file
 
-  validates :file_name, presence: true
+  validates :file_name, presence: true, length: { maximum: 255 }
   validates :input_kind, inclusion: { in: INPUT_KINDS }
   validates :target_kind, inclusion: { in: TARGET_KINDS }
   validates :status, inclusion: { in: STATUSES }

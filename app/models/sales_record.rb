@@ -12,7 +12,6 @@ class SalesRecord < ApplicationRecord
             :amount,
             :idempotency_key,
             presence: true
-  validates :idempotency_key, uniqueness: true
   validates :quantity, numericality: { greater_than_or_equal_to: 0 }
   validates :unit_price, :amount, numericality: true
 end

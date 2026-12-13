@@ -130,6 +130,47 @@ RSpec.describe "Api::V1::FileImports", type: :request do
     end
   end
 
+  describe "POST /api/v1/file_imports with malformed input" do
+    it "returns 400 when file is not an upload" do
+      post "/api/v1/file_imports",
+           params: { file: "x", target_kind: "sales_record" }.to_json,
+           headers: auth_headers(alice).merge("Content-Type" => "application/json")
+      expect(response).to have_http_status(:bad_request)
+    end
+
+    it "returns 400 when the file name is not valid UTF-8" do
+      header = "recorded_on,customer_code,product_code,quantity,unit_price,amount,memo"
+      body = <<~MULTIPART.gsub("\n", "\r\n")
+        --b
+        Content-Disposition: form-data; name="file"; filename="%FF.csv"
+        Content-Type: text/csv
+
+        #{header}
+        --b
+        Content-Disposition: form-data; name="target_kind"
+
+        sales_record
+        --b--
+      MULTIPART
+      headers = auth_headers(alice).merge("Content-Type" => "multipart/form-data; boundary=b")
+      post "/api/v1/file_imports", params: body, headers: headers
+      expect(response).to have_http_status(:bad_request)
+    end
+
+    it "returns 422 when the file name does not fit the column" do
+      file =
+        uploaded_tempfile(
+          "a.csv",
+          "text/csv",
+          "recorded_on,customer_code,product_code,quantity,unit_price,amount,memo\n",
+        )
+      allow(file).to receive(:original_filename).and_return("#{"a" * 252}.csv")
+      post "/api/v1/file_imports", params: { file: file, target_kind: "sales_record" }, headers: auth_headers(alice)
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(JSON.parse(response.body)["details"]).to eq(["File name is too long (maximum is 255 characters)"])
+    end
+  end
+
   describe "POST /api/v1/file_imports/:id/retry" do
     it "forbids non-owner" do
       imp = create(:file_import, user: alice)
@@ -142,6 +183,14 @@ RSpec.describe "Api::V1::FileImports", type: :request do
       post "/api/v1/file_imports/#{imp.id}/retry", headers: auth_headers(alice)
       expect(response).to have_http_status(:accepted)
       expect(JSON.parse(response.body)["retried"]).to eq(0)
+    end
+
+    it "does not re-run failed chunks while automatic retries are still pending" do
+      imp = create(:file_import, user: alice, status: "processing", total_chunks: 1, remaining_chunks: 1)
+      imp.file_import_chunks.create!(chunk_index: 0, start_row: 1, end_row: 1, status: "failed", s3_key: "k")
+      post "/api/v1/file_imports/#{imp.id}/retry", headers: auth_headers(alice)
+      expect(JSON.parse(response.body)["retried"]).to eq(0)
+      expect(imp.reload.remaining_chunks).to eq(1)
     end
   end
 end

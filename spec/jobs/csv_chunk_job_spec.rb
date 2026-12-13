@@ -48,6 +48,30 @@ RSpec.describe CsvChunkJob do
     expect { described_class.perform_now(chunk.id) }.not_to change(SalesRecord, :count)
   end
 
+  it "counts rows saved by an earlier attempt as processed when the chunk is re-run" do
+    described_class.perform_now(chunk.id)
+    first_errors = chunk.reload.error_details
+    chunk.update!(status: "pending")
+
+    described_class.perform_now(chunk.id)
+
+    expect(chunk.reload).to have_attributes(processed_rows: 2, failed_rows: 2, error_details: first_errors)
+  end
+
+  context "when one row is out of the column range" do
+    let(:csv_body) do
+      "recorded_on,customer_code,product_code,quantity,unit_price,amount,memo\n" \
+        "2026-04-01,C001,P001,9999999999,1,1,too_big\n2026-04-02,C002,P001,3,100.50,301.50,ok\n"
+    end
+
+    it "fails only that row" do
+      expect { described_class.perform_now(chunk.id) }.to change(SalesRecord, :count).by(1)
+
+      expect(chunk.reload).to have_attributes(status: "completed_with_errors", processed_rows: 1, failed_rows: 1)
+      expect(chunk.error_details.first["errors"].first).to match(/out of range/)
+    end
+  end
+
   it "marks the chunk failed, increments retry_count and logs csv_chunk.failed when the chunk body is missing" do
     missing =
       file_import.file_import_chunks.create!(

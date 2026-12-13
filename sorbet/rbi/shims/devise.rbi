@@ -46,6 +46,9 @@ class DeviseController
     def protect_from_forgery(**options); end
   end
 
+  sig { returns(String) }
+  def action_name; end
+
   sig { returns(ActionDispatch::Request) }
   def request; end
 

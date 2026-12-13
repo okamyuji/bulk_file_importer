@@ -23,7 +23,7 @@ CSVは行単位でチャンク分割してDBへupsertし、バイナリは8MB単
 | 型検査 | Sorbetを`typed: true`で適用し、Tapiocaで型定義を生成しています |
 | リント・フォーマット | RuboCop（omakase）、Syntax Tree、ESLint、Prettier、Stylelint、erb_lintを使用しています |
 | シークレット検査 | gitleaksをpre-commitとGitHub Actions CIで実行しています |
-| テスト | RSpec（71件のテスト）とPlaywright E2E（5シナリオ）で検証しています |
+| テスト | RSpecとPlaywright E2Eで検証しています |
 | ローカルCI | lefthookによるpre-commitフックとpre-pushフックを設定しています |
 | インフラ | Terraformを8モジュールに分割し、ECS FargateとDockerマルチステージビルドで構成しています |
 
@@ -169,10 +169,10 @@ make dev
 ## テストの実行方法
 
 ```bash
-# RSpecテスト（71件のテストケース：CSV分割、バイナリ分割、再構成、Finalizer、認証、ファイル分類など）を実行します
+# RSpecテスト（CSV分割、バイナリ分割、再構成、Finalizer、認証、ファイル分類など）を実行します
 make test
 
-# Playwright E2Eテスト（5シナリオ：認証、CSVアップロード、エラー行、複数ユーザー分離など）を実行します
+# Playwright E2Eテスト（認証、CSVアップロード、エラー行、複数ユーザー分離など）を実行します
 make e2e
 
 # 8種類の品質チェックを一括で実行します

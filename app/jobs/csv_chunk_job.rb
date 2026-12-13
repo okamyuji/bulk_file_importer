@@ -10,7 +10,7 @@ class CsvChunkJob < ApplicationJob
 
   BATCH_SIZE = 100
 
-  retry_on StandardError, wait: :polynomially_longer, attempts: 3, jitter: 0.15
+  retry_on StandardError, wait: :polynomially_longer, attempts: MAX_ATTEMPTS, jitter: 0.15
 
   def perform(chunk_id)
     chunk = FileImportChunk.lock.find(chunk_id)
@@ -84,15 +84,14 @@ class CsvChunkJob < ApplicationJob
   rescue ActiveRecord::RecordNotFound
     raise
   rescue StandardError => e
-    # 致命的エラー時はremaining_chunksをデクリメントする成功パスを通らない。
-    # ここで明示的にデクリメントしないと、全チャンクが失敗した場合に
-    # Finalizerが起動せずインポートのステータスがfailedに確定しない。
-    file_import_id = chunk&.file_import_id
-    if file_import_id
-      file_import = FileImport.find_by(id: file_import_id)
-      FileImportFinalizerJob.perform_later(file_import_id) if file_import&.finish_one_chunk!
-    end
+    # Finalizerは未完了のチャンクがあると何もせず終わるため、enqueueより先にfailedを確定させる。
     record_chunk_failure(chunk_id, chunk, e, "csv_chunk.failed")
+    # 再試行が残っている間に残数を減らすと、ほかのチャンクの完了前に0へ達し、
+    # 完了処理が空振りしてインポートがprocessingのまま止まる。
+    if chunk && final_retry_attempt?
+      file_import = FileImport.find_by(id: chunk.file_import_id)
+      FileImportFinalizerJob.perform_later(chunk.file_import_id) if file_import&.finish_one_chunk!
+    end
     raise
   end
 
@@ -125,7 +124,7 @@ class CsvChunkJob < ApplicationJob
   def flush_batch(target_class, attrs_list)
     target_class.upsert_all(attrs_list, returning: false)
     []
-  rescue ActiveRecord::StatementInvalid, ActiveRecord::RecordNotUnique => e
+  rescue ActiveRecord::StatementInvalid, ActiveModel::RangeError => e
     Rails.logger.warn("[CsvChunkJob] batch upsert failed, falling back row-by-row: #{e.message}")
     fallback_failures = []
     attrs_list.each do |attrs|

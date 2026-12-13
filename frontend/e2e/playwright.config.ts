@@ -27,14 +27,8 @@ export default defineConfig({
       url: "http://localhost:3000/up",
       reuseExistingServer: true,
       timeout: 120_000,
-      env: { RAILS_ENV: "development" },
-    },
-    {
-      command: "bundle exec bin/jobs",
-      cwd: repoRoot,
-      url: "http://localhost:3000/up",
-      reuseExistingServer: true,
-      timeout: 60_000,
+      // 別のwebServerにすると、/upの応答を見てワーカーが起動済みと判定され、起動しない。
+      env: { RAILS_ENV: "development", SOLID_QUEUE_IN_PUMA: "1" },
     },
     {
       command: "pnpm --dir frontend dev --port 5173",

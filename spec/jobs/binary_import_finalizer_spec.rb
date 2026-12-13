@@ -72,6 +72,21 @@ RSpec.describe FileImportFinalizerJob, "binary imports" do
     described_class.perform_now(file_import.id)
   end
 
+  it "updates the asset that a concurrent finalizer created after the lookup" do
+    make_chunk(0, "aaa")
+    make_chunk(1, "bbbb")
+    make_chunk(2, "cc")
+    create(:binary_asset, file_import: file_import, idempotency_key: file_import.idempotency_key, status: "failed")
+    lookups = 0
+    allow(BinaryAsset).to receive(:find_by).and_wrap_original do |original, *args|
+      (lookups += 1) == 1 ? nil : original.call(*args)
+    end
+
+    described_class.perform_now(file_import.id)
+
+    expect(BinaryAsset.where(file_import: file_import).pluck(:status)).to eq(["completed"])
+  end
+
   it "does not reassemble when a chunk failed" do
     make_chunk(0, "aaa")
     make_chunk(1, "bbbb", status: "failed")

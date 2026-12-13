@@ -38,6 +38,47 @@ RSpec.describe "Api::V1::Registrations", type: :request do
       expect(JSON.parse(response.body)["error"]).to eq("invalid")
     end
 
+    it "returns 422 when the email does not fit the column" do
+      post "/api/v1/registrations",
+           params: { user: { email: "#{"a" * 250}@example.com", password: "password", name: "Long" } }.to_json,
+           headers: {
+             "Content-Type" => "application/json",
+           }
+
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(JSON.parse(response.body)["details"]).to eq(["Email is too long (maximum is 255 characters)"])
+    end
+
+    it "returns 422 when a concurrent sign-up takes the email after validation" do
+      create(:user, email: "taken@example.com")
+      allow_any_instance_of(User).to receive(:valid?).and_return(true)
+
+      post "/api/v1/registrations",
+           params: { user: { email: "taken@example.com", password: "password", name: "Late" } }.to_json,
+           headers: {
+             "Content-Type" => "application/json",
+           }
+
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(JSON.parse(response.body)["details"]).to eq(["Email has already been taken"])
+    end
+
+    it "returns 422 when the email is taken between the two validations" do
+      allow_any_instance_of(User).to receive(:save!) do |user|
+        user.errors.add(:email, :taken)
+        raise ActiveRecord::RecordInvalid, user
+      end
+
+      post "/api/v1/registrations",
+           params: { user: { email: "late@example.com", password: "password", name: "Late" } }.to_json,
+           headers: {
+             "Content-Type" => "application/json",
+           }
+
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(JSON.parse(response.body)["details"]).to eq(["Email has already been taken"])
+    end
+
     it "audits sign-up failures with attribute names instead of full messages to avoid PII leak" do
       events = []
       allow(AuditLogger).to receive(:event) { |name, **payload| events << [name, payload] }

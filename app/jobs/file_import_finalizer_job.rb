@@ -104,7 +104,8 @@ class FileImportFinalizerJob < ApplicationJob
       else
         asset.update!(attrs)
       end
-    rescue ActiveRecord::RecordNotUnique
+      # 同時に走る完了処理が先に行を作ると、作成の時期によって一意制約かモデルの検証のどちらかで失敗する。
+    rescue ActiveRecord::RecordNotUnique, ActiveRecord::RecordInvalid
       attempts += 1
       retry if attempts < 2
 

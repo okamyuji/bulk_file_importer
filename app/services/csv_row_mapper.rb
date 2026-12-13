@@ -90,7 +90,7 @@ class CsvRowMapper
       raise RowError, "#{name} is blank" if value.to_s.strip.empty?
 
       Date.parse(value.to_s.strip)
-    rescue ArgumentError, TypeError
+    rescue ArgumentError, TypeError, RangeError
       raise RowError, "#{name} has invalid format: #{value.inspect}"
     end
 

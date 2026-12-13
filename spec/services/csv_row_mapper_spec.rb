@@ -23,6 +23,14 @@ RSpec.describe CsvRowMapper do
       expect(attrs[:idempotency_key]).to match(/\A[0-9a-f]{64}\z/)
     end
 
+    it "raises RowError on a date beyond the representable range" do
+      row = valid_row.merge("recorded_on" => "99999999999-1-99999999999")
+      expect { described_class.call(target_kind: "sales_record", row: row, base_key: "x") }.to raise_error(
+        CsvRowMapper::RowError,
+        /invalid format/,
+      )
+    end
+
     it "raises RowError on invalid date" do
       expect {
         described_class.call(target_kind: "sales_record", row: valid_row.merge("recorded_on" => "nope"), base_key: "x")

@@ -22,6 +22,11 @@ module Api
         authorize FileImport, :create?
 
         file = params.require(:file)
+        raise ActionController::BadRequest, "file must be an upload" unless file.respond_to?(:tempfile)
+        unless file.original_filename.valid_encoding?
+          raise ActionController::BadRequest, "file name must be valid UTF-8"
+        end
+
         target_kind = params.require(:target_kind)
         classification =
           UploadFileClassifier.call(file: file, target_kind: target_kind, requested_input_kind: params[:input_kind])

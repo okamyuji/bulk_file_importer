@@ -8,7 +8,7 @@ class BinaryChunkJob < ApplicationJob
 
   queue_as :csv_chunk
 
-  retry_on StandardError, wait: :polynomially_longer, attempts: 3, jitter: 0.15
+  retry_on StandardError, wait: :polynomially_longer, attempts: MAX_ATTEMPTS, jitter: 0.15
 
   def perform(chunk_id)
     chunk = mark_processing!(chunk_id)
@@ -70,9 +70,5 @@ class BinaryChunkJob < ApplicationJob
     digest.hexdigest
   ensure
     object&.body&.close if object&.body&.respond_to?(:close)
-  end
-
-  def final_retry_attempt?
-    executions >= 3
   end
 end

@@ -61,4 +61,42 @@ RSpec.describe CsvChunkJob, "finalizer enqueue rules" do
     expect { described_class.perform_now(chunks[0].id) }.not_to(have_enqueued_job(FileImportFinalizerJob))
     expect(file_import.reload.remaining_chunks).to eq(0)
   end
+
+  describe "when a chunk fails" do
+    def run_attempt(chunk, number)
+      job = described_class.new(chunk.id)
+      job.executions = number - 1
+      job.exception_executions = { "[StandardError]" => number - 1 }
+      job.perform_now
+    end
+
+    it "keeps remaining_chunks while retries are left, so the finalizer waits for every chunk" do
+      chunks = 3.times.map { |i| make_chunk(i) }
+      allow(AppS3.client).to receive(:get_object).and_raise(IOError, "transient")
+      expect { run_attempt(chunks[0], 1) }.not_to(have_enqueued_job(FileImportFinalizerJob))
+      run_attempt(chunks[0], 2)
+      expect(file_import.reload.remaining_chunks).to eq(3)
+
+      allow(AppS3.client).to receive(:get_object).and_call_original
+      run_attempt(chunks[0], 3)
+      described_class.perform_now(chunks[1].id)
+      expect { described_class.perform_now(chunks[2].id) }.to have_enqueued_job(FileImportFinalizerJob).exactly(:once)
+
+      FileImportFinalizerJob.perform_now(file_import.id)
+      expect(file_import.reload.status).to eq("completed")
+    end
+
+    it "counts the chunk down once its last attempt fails, after marking it failed" do
+      chunks = 3.times.map { |i| make_chunk(i) }
+      chunks.first(2).each { |chunk| described_class.perform_now(chunk.id) }
+      allow(AppS3.client).to receive(:get_object).and_raise(IOError, "permanent")
+      status_at_enqueue = nil
+      allow(FileImportFinalizerJob).to receive(:perform_later) { status_at_enqueue = chunks[2].reload.status }
+
+      expect { run_attempt(chunks[2], 3) }.to raise_error(IOError)
+
+      expect(status_at_enqueue).to eq("failed")
+      expect(file_import.reload.remaining_chunks).to eq(0)
+    end
+  end
 end
