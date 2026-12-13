@@ -7,28 +7,47 @@ module Api
       respond_to :json
       protect_from_forgery with: :null_session
 
+      def create
+        # superのauthenticate!は失敗するとここへ戻らずに401を返す。
+        unless warden.authenticate(auth_options)
+          AuditLogger.event("auth.sign_in_failure", reasons: [warden.message].grep(Symbol))
+        end
+        super
+      end
+
       private
 
       def respond_with(resource, _opts = {})
         if resource.persisted?
           Current.user_id = resource.id
           AuditLogger.event("auth.sign_in_success", method: "password")
-        else
-          # full_messagesにはユーザー入力（メールアドレスなど）が混ざり得るので、
-          # 監査ログには属性名のみ落としてPII漏洩を避ける。
-          AuditLogger.event("auth.sign_in_failure", reasons: resource.errors.attribute_names.first(3))
         end
 
         render json: { user: user_payload(resource), token: request.env["warden-jwt_auth.token"] }, status: :ok
       end
 
       def respond_to_on_destroy(*)
-        if request.headers["Authorization"].present?
-          AuditLogger.event("auth.sign_out")
-          head :no_content
-        else
-          head :unauthorized
-        end
+        token = Warden::JWTAuth::HeaderParser.from_env(request.env)
+        # 後段のRevocationManagerは、末尾が.jsonの経路では失効させず、検証できないトークンでは例外を出す。
+        # 失効はここで済ませ、RevocationManagerにはトークンを渡さない。
+        request.delete_header("HTTP_AUTHORIZATION")
+        return head :unauthorized unless token && revoke(token)
+
+        # Deviseはサインアウト済みと判断すると、共通のbefore_actionより先にここへ来る。
+        Current.request_id = request.request_id
+        AuditLogger.event("auth.sign_out")
+        head :no_content
+      end
+
+      # 期限切れのトークンはすでに使えないので、サインアウト済みとして扱う。
+      def revoke(token)
+        Current.user_id = Warden::JWTAuth::TokenDecoder.new.call(token)["sub"].to_i
+        Warden::JWTAuth::TokenRevoker.new.call(token)
+        true
+      rescue JWT::ExpiredSignature
+        true
+      rescue JWT::DecodeError
+        false
       end
 
       def user_payload(user)

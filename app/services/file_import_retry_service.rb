@@ -6,6 +6,9 @@ class FileImportRetryService
 
   class << self
     def call(file_import)
+      # 処理中のfailedは自動再試行の待ち時間であり、ここで再投入すると同じチャンクを二重に数える。
+      return Result.new(retried: 0, chunk_ids: []) unless file_import.completed?
+
       failed = file_import.file_import_chunks.where(status: "failed").order(:chunk_index)
       return Result.new(retried: 0, chunk_ids: []) if failed.empty?
 

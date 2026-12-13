@@ -16,14 +16,14 @@ CSVは行単位でチャンク分割してDBへupsertし、バイナリは8MB単
 | データベース | MySQL 8.0（開発環境はDockerコンテナ、本番はAurora MySQL） |
 | ジョブキュー | Solid Queue（Rails 8の標準機能） |
 | リアルタイム通信 | Solid Cable（ActionCable） |
-| ファイルストレージ | ActiveStorageとaws-sdk-s3を併用してS3へ保存します（開発環境ではS3互換のMinIOを使用します。バイナリはS3 Multipart Upload Copyで再結合します） |
+| ファイルストレージ | ActiveStorageとaws-sdk-s3を併用してS3へ保存します（開発環境ではS3互換のFlociを使用します。バイナリはS3 Multipart Upload Copyで再結合します） |
 | ファイル分類 | Marcel + 拡張子チェックでCSVとバイナリを判別し、CSVはヘッダ整合性も検証します |
 | フロントエンド | Vite 7 + React 19 + TypeScript + Tailwind CSS v4 + react-dropzone |
 | 認証 | DeviseとDevise-JWTを組み合わせたBearerトークン認証です（トランザクションでJWT発行失敗時のorphan accountを防止しています） |
 | 型検査 | Sorbetを`typed: true`で適用し、Tapiocaで型定義を生成しています |
 | リント・フォーマット | RuboCop（omakase）、Syntax Tree、ESLint、Prettier、Stylelint、erb_lintを使用しています |
 | シークレット検査 | gitleaksをpre-commitとGitHub Actions CIで実行しています |
-| テスト | RSpec（71件のテスト）とPlaywright E2E（5シナリオ）で検証しています |
+| テスト | RSpecとPlaywright E2Eで検証しています |
 | ローカルCI | lefthookによるpre-commitフックとpre-pushフックを設定しています |
 | インフラ | Terraformを8モジュールに分割し、ECS FargateとDockerマルチステージビルドで構成しています |
 
@@ -52,7 +52,7 @@ make setup
 # Rubyの依存パッケージをインストールします
 bundle install
 
-# MinIOコンテナを起動します（S3互換のストレージとして使用します）
+# Flociコンテナを起動します（S3互換のストレージとして使用します）
 docker compose up -d
 
 # データベースを作成し、マイグレーションを実行します
@@ -87,8 +87,8 @@ make dev
 | `make lint` | RuboCopとESLintのみを実行します |
 | `make typecheck` | SorbetとTypeScriptの型検査を実行します |
 | `make format` | RubyファイルをSyntax Treeで、JS/TSファイルをPrettierで自動整形します |
-| `make up` | MinIO（S3互換）のDockerコンテナを起動します |
-| `make down` | MinIO（S3互換）のDockerコンテナを停止します |
+| `make up` | Floci（S3互換）のDockerコンテナを起動します |
+| `make down` | Floci（S3互換）のDockerコンテナを停止します |
 | `make migrate` | データベースマイグレーションを実行します |
 | `make console` | Railsコンソールを開きます |
 | `make build` | 本番用のDockerイメージ（webとworker）をビルドします |
@@ -110,7 +110,7 @@ make dev
 
 ### CSVインポート
 
-- CsvChunkSplitterがファイルを2000行単位でS3へ分割アップロードします
+- CsvChunkSplitterがファイルを2000行ごとに（長い行が続くときは8MBに達した時点で）区切り、S3へ分割アップロードします。引用符で囲んだ改行入りの列は、16MBに達したときと255回を超えて改行したときを除いて、途中で区切りません
 - CsvChunkJobがS3からチャンクを取得し、CsvRowMapperが各行の型変換とバリデーションを実施、ActiveRecordモデルの`valid?`で整合性を検証します
 - 有効な行のみを100件ずつ`upsert_all`でデータベースに投入します
 - ファイルあたりの`idempotency_key`（SHA256）と各行の冪等キーで、ジョブ再実行時のレコード重複を防止します
@@ -139,6 +139,7 @@ make dev
 ## 冪等性の保証について
 
 - CSVの各行にはSHA-256ハッシュによる`idempotency_key`を付与しています。MySQLのUNIQUEインデックスと`upsert_all`（ON DUPLICATE KEY UPDATE）の組み合わせにより、ジョブが再実行された場合でもレコードが重複することはありません
+- 1つのファイルに全項目が同じ行が複数ある場合は、1件のレコードにまとめて保存します。`processed_rows`はまとめる前の行数です
 - BinaryChunkJobは行ロック（`SELECT ... FOR UPDATE`）を`ActiveRecord::Base.transaction`で囲み、TOCTOUを排除した上で`status: "processing"`に遷移させます
 - BinaryAssetは`idempotency_key`のunique indexに依存して`find_by` → `create!`/`update!`に分岐し、`ActiveRecord::RecordNotUnique`は1度だけリトライして既存行を更新するため、FileImportFinalizerJobが冪等に再実行できます
 - BinaryFileReassemblerはチャンクの`chunk_index`の通番性、`start_byte`/`end_byte`の隙間がないこと、`source_checksum`の一致を毎回検証してから再構成するため、途中で再実行されても整合性を破壊しません
@@ -156,7 +157,7 @@ make dev
 
 パスワード、JWTトークンの本体、CSVの行データ、ファイル内容は一切ログに出力されません。
 
-認証失敗時の`reasons`にはバリデーション属性名（例: `[:email, :password]`）のみを記録しており、`errors.full_messages`に含まれ得るユーザー入力（例: 入力されたメールアドレス）はログに残しません。
+サインアップに失敗したときは`reasons`にバリデーション属性名（例: `["email", "password"]`）か、トークンを発行できなかったことを示す`["token_issuance_failed"]`だけを記録します。サインインに失敗したときは理由の識別子（例: `["invalid"]`）だけを記録します。`errors.full_messages`に含まれ得るユーザー入力（例: 入力されたメールアドレス）はログに残しません。
 
 ## サプライチェーン攻撃への対策について
 
@@ -169,10 +170,10 @@ make dev
 ## テストの実行方法
 
 ```bash
-# RSpecテスト（71件のテストケース：CSV分割、バイナリ分割、再構成、Finalizer、認証、ファイル分類など）を実行します
+# RSpecテスト（CSV分割、バイナリ分割、再構成、Finalizer、認証、ファイル分類など）を実行します
 make test
 
-# Playwright E2Eテスト（5シナリオ：認証、CSVアップロード、エラー行、複数ユーザー分離など）を実行します
+# Playwright E2Eテスト（認証、CSVアップロード、エラー行、複数ユーザー分離など）を実行します
 make e2e
 
 # 8種類の品質チェックを一括で実行します
@@ -190,7 +191,7 @@ make quality
 
 ### 前提
 
-- `make setup` が終わっていること（MinIOとMySQLのコンテナを起動し、`bin/rails db:prepare` を完了した状態）
+- MySQLを起動してから`make setup`を実行し、`bin/rails db:prepare`まで終わっていること
 - `make dev` で、Rails、Solid Queue、Viteが起動していること
 
 ### 一括実行

@@ -2,6 +2,10 @@
 # frozen_string_literal: true
 
 class FileImport < ApplicationRecord
+  # アップロードされたファイルの誤り。文面は利用者にそのまま返る。
+  class InputError < ArgumentError
+  end
+
   INPUT_KINDS = %w[csv binary].freeze
   CSV_TARGET_KINDS = %w[sales_record ledger_entry].freeze
   BINARY_TARGET_KINDS = %w[binary_asset].freeze
@@ -15,7 +19,7 @@ class FileImport < ApplicationRecord
   has_one :binary_asset, dependent: :destroy
   has_one_attached :source_file
 
-  validates :file_name, presence: true
+  validates :file_name, presence: true, length: { maximum: 255 }
   validates :input_kind, inclusion: { in: INPUT_KINDS }
   validates :target_kind, inclusion: { in: TARGET_KINDS }
   validates :status, inclusion: { in: STATUSES }
@@ -23,6 +27,11 @@ class FileImport < ApplicationRecord
   validate :target_kind_matches_input_kind
 
   scope :recent, -> { order(created_at: :desc) }
+
+  # error_messageは利用者に返る。ライブラリの例外文は接続先や設定を含み得るのでクラス名だけにする。
+  def self.public_error_message(error)
+    error.is_a?(InputError) ? error.message : error.class.name
+  end
 
   def csv?
     input_kind == "csv"

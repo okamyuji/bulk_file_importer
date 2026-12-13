@@ -14,6 +14,9 @@ class CsvRowMapper
   SALES_COLUMNS = %w[recorded_on customer_code product_code quantity unit_price amount memo].freeze
   LEDGER_COLUMNS = %w[posted_on account_code debit credit description].freeze
 
+  # to_s("F")は指数の分だけ0を並べるため、数文字の入力でもプロセスのメモリを使い切る。
+  MAX_DECIMAL_EXPONENT = 1000
+
   class << self
     def call(target_kind:, row:, base_key:)
       case target_kind
@@ -90,7 +93,7 @@ class CsvRowMapper
       raise RowError, "#{name} is blank" if value.to_s.strip.empty?
 
       Date.parse(value.to_s.strip)
-    rescue ArgumentError, TypeError
+    rescue ArgumentError, TypeError, RangeError
       raise RowError, "#{name} has invalid format: #{value.inspect}"
     end
 
@@ -103,7 +106,10 @@ class CsvRowMapper
     end
 
     def parse_decimal(value, name)
-      BigDecimal(value.to_s.strip)
+      decimal = BigDecimal(value.to_s.strip)
+      raise RowError, "#{name} is out of range: #{value.inspect}" if decimal.exponent.abs > MAX_DECIMAL_EXPONENT
+
+      decimal
     rescue ArgumentError, TypeError
       raise RowError, "#{name} is not a decimal: #{value.inspect}"
     end

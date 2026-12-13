@@ -51,7 +51,7 @@ class BinaryChunkSplitter
       chunk_index += 1
     end
 
-    raise ArgumentError, "binary file is empty" if offset.zero?
+    raise FileImport::InputError, "binary file is empty" if offset.zero?
 
     Result.new(total_bytes: offset, total_chunks: chunks.size, chunks: chunks, source_checksum: digest.hexdigest)
   end

@@ -8,7 +8,8 @@ class FileImportJob < ApplicationJob
     file_import = FileImport.find(file_import_id)
     Current.file_import_id = file_import.id
     Current.user_id = file_import.user_id
-    return unless %w[pending failed].include?(file_import.status)
+    # 停止の猶予内に終わらなかった分割はキューに戻り、statusがsplittingのまま再実行される。
+    return unless %w[pending splitting failed].include?(file_import.status)
 
     file_import.update!(status: "splitting", error_message: nil, s3_prefix: file_import.s3_prefix_or_default)
     AuditLogger.event("file_import.splitting_started")
@@ -30,8 +31,11 @@ class FileImportJob < ApplicationJob
     # 1ラウンドトリップにまとめる。
     chunks = file_import.file_import_chunks.includes(:file_import).order(:chunk_index)
     ActiveJob.perform_all_later(chunks.map { |chunk| ImportChunkJobFactory.build(chunk) })
+
+    # チャンクが無いとFinalizerを起動するジョブも無い。
+    FileImportFinalizerJob.perform_later(file_import.id) if result.total_chunks.zero?
   rescue StandardError => e
-    FileImport.where(id: file_import_id).update_all(status: "failed", error_message: e.message)
+    FileImport.where(id: file_import_id).update_all(status: "failed", error_message: FileImport.public_error_message(e))
     AuditLogger.event("file_import.splitting_failed", error_class: e.class.name, error_message: e.message[0, 200])
     raise
   end

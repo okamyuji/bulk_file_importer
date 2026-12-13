@@ -82,7 +82,7 @@ class FileImportFinalizerJob < ApplicationJob
   def reassemble_binary_import!(file_import)
     BinaryFileReassembler.call(file_import: file_import, bucket: AppS3.bucket, s3_client: AppS3.client)
   rescue StandardError => e
-    file_import.update!(status: "failed", error_message: e.message)
+    file_import.update!(status: "failed", error_message: FileImport.public_error_message(e))
     upsert_binary_asset(file_import, "failed")
     AuditLogger.event("binary_import.reassemble_failed", error_class: e.class.name, error_message: e.message[0, 200])
     raise
@@ -104,7 +104,8 @@ class FileImportFinalizerJob < ApplicationJob
       else
         asset.update!(attrs)
       end
-    rescue ActiveRecord::RecordNotUnique
+      # 同時に走る完了処理が先に行を作ると、作成の時期によって一意制約かモデルの検証のどちらかで失敗する。
+    rescue ActiveRecord::RecordNotUnique, ActiveRecord::RecordInvalid
       attempts += 1
       retry if attempts < 2
 

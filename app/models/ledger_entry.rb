@@ -5,7 +5,6 @@ class LedgerEntry < ApplicationRecord
   belongs_to :file_import, optional: true
 
   validates :posted_on, :account_code, :idempotency_key, presence: true
-  validates :idempotency_key, uniqueness: true
   validates :debit, :credit, numericality: true
   validate :debit_or_credit_present
 

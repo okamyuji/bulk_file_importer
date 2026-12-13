@@ -2,7 +2,13 @@
 # frozen_string_literal: true
 
 module ChunkFailureRecording
+  MAX_ATTEMPTS = 3
+
   private
+
+  def final_retry_attempt?
+    T.bind(self, ActiveJob::Base).executions >= MAX_ATTEMPTS
+  end
 
   # chunk は lock.find 前に失敗すると nil になるため、更新は chunk_id で行う。
   def record_chunk_failure(chunk_id, chunk, error, event_name)

@@ -9,7 +9,7 @@ setup: ## Initial setup (bundle, pnpm, db, docker, hooks)
 	bundle install
 	bundle exec tapioca gems
 	docker compose up -d
-	@echo "Waiting for LocalStack…" && sleep 5
+	@echo "Waiting for S3…" && sleep 5
 	bin/rails db:prepare
 	pnpm --dir frontend install --frozen-lockfile
 	lefthook install
@@ -40,7 +40,7 @@ seed: ## Run db:seed
 	bin/rails db:seed
 
 # ---------------------------------------------------------------------------
-# Docker Compose (LocalStack)
+# Docker Compose (S3)
 # ---------------------------------------------------------------------------
 .PHONY: up
 up: ## docker compose up -d

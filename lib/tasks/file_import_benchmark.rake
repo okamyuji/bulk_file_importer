@@ -11,7 +11,7 @@
 #   # 当初設計（Finalizerをチャンクごとに呼ぶ／perform_laterを個別呼び出し）を再現する
 #   BENCH_MODE=legacy bundle exec rake "file_import:benchmark[100000]"
 #
-# 前提: MySQL（development DB）+ LocalStack S3（docker compose up）。
+# 前提: MySQL（development DB）+ S3互換ストレージ（docker compose up）。
 namespace :file_import do
   desc "Benchmark FileImportJob end-to-end with N synthetic rows"
   task :benchmark, [:rows] => :environment do |_t, args|

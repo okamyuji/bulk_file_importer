@@ -68,7 +68,7 @@ class UploadFileClassifier
     return false unless FileImport::CSV_TARGET_KINDS.include?(target_kind)
 
     file.tempfile.rewind
-    header = file.tempfile.gets
+    header = file.tempfile.gets(CsvChunkSplitter::MAX_HEADER_BYTES)
     return false if header.blank?
 
     header = header.dup.force_encoding(Encoding::UTF_8).delete_prefix("\uFEFF")
