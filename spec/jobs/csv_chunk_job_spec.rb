@@ -58,6 +58,42 @@ RSpec.describe CsvChunkJob do
     expect(chunk.reload).to have_attributes(processed_rows: 2, failed_rows: 2, error_details: first_errors)
   end
 
+  context "when a later chunk holds more valid rows than one batch" do
+    let(:csv_body) do
+      "recorded_on,customer_code,product_code,quantity,unit_price,amount,memo\n" \
+        "2026-04-01,C0,P001,9999999999,1,1,\nbad,C0,P001,1,1,1,\n" +
+        (1..100).map { |i| "2026-04-01,C#{i},P001,1,1,1,\"a\" b\n" }.join
+    end
+
+    before { chunk.update!(start_row: 2001, end_row: 2102) }
+
+    it "saves them batch by batch and keeps the failures of every batch" do
+      sizes = []
+      allow(SalesRecord).to receive(:upsert_all).and_wrap_original do |original, rows, **options|
+        sizes << rows.size
+        original.call(rows, **options)
+      end
+
+      described_class.perform_now(chunk.id)
+
+      expect(sizes.reject { |n| n == 1 }).to eq([100])
+      expect(sizes.last).to eq(1)
+      expect(chunk.reload).to have_attributes(processed_rows: 100, failed_rows: 2)
+      expect(chunk.error_details.pluck("row")).to contain_exactly(2002, "db_fallback")
+      expect(SalesRecord.distinct.pluck(:memo)).to eq(['"a" b'])
+    end
+  end
+
+  context "when no row is valid" do
+    let(:csv_body) { "recorded_on,customer_code,product_code,quantity,unit_price,amount,memo\nbad,C,P,1,1,1,\n" }
+
+    it "does not call upsert_all" do
+      expect(SalesRecord).not_to receive(:upsert_all)
+      described_class.perform_now(chunk.id)
+      expect(chunk.reload.failed_rows).to eq(1)
+    end
+  end
+
   context "when a CR inside an LF file joins two rows" do
     let(:csv_body) do
       "recorded_on,customer_code,product_code,quantity,unit_price,amount,memo\n" \

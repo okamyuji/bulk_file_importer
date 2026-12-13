@@ -16,6 +16,10 @@ class CsvChunkSplitter
   MAX_LINE_BYTES = 1.megabyte
   # ジョブは分割を丸ごとメモリに読むため、長い行が続くときは行数に達する前に区切る。
   MAX_CHUNK_BYTES = 8.megabytes
+  # 行末で閉じていない引用符つきの列。列の途中で区切ると、分割全体が解析できなくなる。
+  OPEN_FIELD = /(?:\A|,)"[^"]*(?:""[^"]*)*\z/
+  # 列は255字までなので、これより続く引用符は閉じ忘れとみなす。
+  MAX_FIELD_BREAKS = 255
 
   Result = Data.define(:total_rows, :total_chunks, :chunks)
 
@@ -41,27 +45,32 @@ class CsvChunkSplitter
 
     buffer = []
     chunk_bytes = header.bytesize
+    start_row = 1
     row_number = 0
+    breaks = T.let(0, Integer)
     chunks = []
     chunk_index = 0
 
     @io.each_line(MAX_LINE_BYTES + 1) do |line|
       raise FileImport::InputError, "CSV line is longer than 1 MB" if line.bytesize > MAX_LINE_BYTES
-      next if blank_line?(line)
+      next if blank_line?(line) && breaks.zero?
 
-      row_number += 1
+      row_number += 1 if breaks.zero?
+      breaks = field_breaks(line, breaks)
       buffer << line
       chunk_bytes += line.bytesize
-      next if buffer.size < @chunk_size && chunk_bytes < MAX_CHUNK_BYTES
+      next if chunk_bytes < MAX_CHUNK_BYTES && (breaks.positive? || row_number - start_row + 1 < @chunk_size)
 
-      chunks << flush_chunk(header, buffer, chunk_index, row_number)
+      chunks << flush_chunk(header, buffer, chunk_index, start_row, row_number)
+      start_row = row_number + 1
+      breaks = 0
       chunk_index += 1
       buffer = []
       chunk_bytes = header.bytesize
     end
 
     if buffer.any?
-      chunks << flush_chunk(header, buffer, chunk_index, row_number)
+      chunks << flush_chunk(header, buffer, chunk_index, start_row, row_number)
       chunk_index += 1
     end
 
@@ -76,19 +85,19 @@ class CsvChunkSplitter
     line.strip.empty?
   end
 
-  def flush_chunk(header, buffer, chunk_index, end_row)
+  # 開いたままの列が、この行末までに何回改行したか。閉じていれば0。
+  def field_breaks(line, breaks)
+    open = breaks.zero? ? line.match?(OPEN_FIELD) : line.count('"').even?
+    open && breaks < MAX_FIELD_BREAKS ? breaks + 1 : 0
+  end
+
+  def flush_chunk(header, buffer, chunk_index, start_row, end_row)
     key = "#{@s3_prefix}/chunk_#{chunk_index.to_s.rjust(6, "0")}.csv"
     body = String.new(header)
     buffer.each { |line| body << line }
 
     @s3_client.put_object(bucket: @bucket, key: key, body: body)
 
-    Chunk.new(
-      index: chunk_index,
-      start_row: end_row - buffer.size + 1,
-      end_row: end_row,
-      s3_key: key,
-      byte_size: body.bytesize,
-    )
+    Chunk.new(index: chunk_index, start_row: start_row, end_row: end_row, s3_key: key, byte_size: body.bytesize)
   end
 end

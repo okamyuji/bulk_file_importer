@@ -67,6 +67,41 @@ RSpec.describe CsvChunkSplitter do
     expect(rows.call(line[3..] + (line * 8))).to eq([[1, 9]])
   end
 
+  describe "quoted fields that span lines" do
+    def chunks(body, size)
+      result = call(StringIO.new("a,b\n" + body), chunk_size: size)
+      bodies = result.chunks.map { |c| fake.get_object(bucket: "b", key: c.s3_key).body.read }
+      [
+        result.total_rows,
+        result.chunks.map { |c| [c.start_row, c.end_row] },
+        bodies.map { |b| b.delete_prefix("a,b\n") },
+      ]
+    end
+
+    it "keeps the field in one chunk with its blank lines and counts it as one row" do
+      expect(chunks("1,x\n2,\"p\n\nq\"\n3,z\n", 2)).to eq([3, [[1, 2], [3, 3]], ["1,x\n2,\"p\n\nq\"\n", "3,z\n"]])
+    end
+
+    it "follows a field that closes and another that opens on the same line" do
+      expect(chunks("\"p\nq\",\"r\ns\"\n3,z\n", 1)[1]).to eq([[1, 1], [2, 2]])
+    end
+
+    it "ignores quotes that do not open a field" do
+      expect(chunks("1,5\"\n2,\"a\"\"b\"\n3,\"\"\n", 1)[1]).to eq([[1, 1], [2, 2], [3, 3]])
+      expect(chunks("1,\"a\"\"\nb\"\n2,z\n", 1)[1]).to eq([[1, 1], [2, 2]])
+    end
+
+    it "stops following a field after 255 more lines" do
+      expect(chunks("1,\"p\n" + ("q\n" * 254) + "r\"\n2,z\n", 1)[1]).to eq([[1, 1], [2, 2]])
+      expect(chunks("1,\"p\n" + ("q\n" * 255) + "2,z\n", 1)[1]).to eq([[1, 1], [2, 2]])
+    end
+
+    it "still splits at 8 MB" do
+      line = ("x" * ((1 << 20) - 1)) + "\n"
+      expect(chunks("1,\"p\n" + (line * 9), 1)[1]).to eq([[1, 1], [2, 2]])
+    end
+  end
+
   it "accepts a CRLF file and a header that ends with CR" do
     expect(call(StringIO.new("h1,h2\r\nv1,v2\r\n")).total_rows).to eq(1)
     expect(call(StringIO.new("h1,h2\r")).total_rows).to eq(0)
