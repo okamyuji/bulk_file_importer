@@ -7,51 +7,47 @@ module Api
       respond_to :json
       protect_from_forgery with: :null_session
 
+      def create
+        # superのauthenticate!は失敗するとここへ戻らずに401を返す。
+        unless warden.authenticate(auth_options)
+          AuditLogger.event("auth.sign_in_failure", reasons: [warden.message].compact)
+        end
+        super
+      end
+
       private
 
       def respond_with(resource, _opts = {})
         if resource.persisted?
           Current.user_id = resource.id
           AuditLogger.event("auth.sign_in_success", method: "password")
-        elsif action_name == "create"
-          # full_messagesにはユーザー入力（メールアドレスなど）が混ざり得るので、
-          # 監査ログには属性名のみ落としてPII漏洩を避ける。
-          AuditLogger.event("auth.sign_in_failure", reasons: resource.errors.attribute_names.first(3))
         end
 
         render json: { user: user_payload(resource), token: request.env["warden-jwt_auth.token"] }, status: :ok
       end
 
       def respond_to_on_destroy(*)
-        if request.headers["Authorization"].present? && !unverifiable_token?
-          # Deviseはサインアウト済みと判断すると、共通のbefore_actionより先にここへ来る。
-          Current.request_id = request.request_id
-          Current.user_id = token_user_id
-          AuditLogger.event("auth.sign_out")
-          head :no_content
-        else
-          # 検証できないトークンを残すと、後段のRevocationManagerが失効処理で例外を出し500になる。
-          request.delete_header("HTTP_AUTHORIZATION")
-          head :unauthorized
-        end
+        token = Warden::JWTAuth::HeaderParser.from_env(request.env)
+        # 後段のRevocationManagerは、末尾が.jsonの経路では失効させず、検証できないトークンでは例外を出す。
+        # 失効はここで済ませ、RevocationManagerにはトークンを渡さない。
+        request.delete_header("HTTP_AUTHORIZATION")
+        return head :unauthorized unless token && revoke(token)
+
+        # Deviseはサインアウト済みと判断すると、共通のbefore_actionより先にここへ来る。
+        Current.request_id = request.request_id
+        AuditLogger.event("auth.sign_out")
+        head :no_content
       end
 
-      # current_userで調べると、サインアウトの応答がセッションのCookieを新しく出す。
-      def token_user_id
-        token = Warden::JWTAuth::HeaderParser.from_env(request.env)
-        Warden::JWTAuth::UserDecoder.new.call(token, :user, nil).id if token
-      rescue JWT::DecodeError
-        nil
-      end
-
-      def unverifiable_token?
-        token = Warden::JWTAuth::HeaderParser.from_env(request.env)
-        Warden::JWTAuth::TokenDecoder.new.call(token) if token
-        false
-      rescue JWT::ExpiredSignature
-        false
-      rescue JWT::DecodeError
+      # 期限切れのトークンはすでに使えないので、サインアウト済みとして扱う。
+      def revoke(token)
+        Current.user_id = Warden::JWTAuth::TokenDecoder.new.call(token)["sub"].to_i
+        Warden::JWTAuth::TokenRevoker.new.call(token)
         true
+      rescue JWT::ExpiredSignature
+        true
+      rescue JWT::DecodeError
+        false
       end
 
       def user_payload(user)

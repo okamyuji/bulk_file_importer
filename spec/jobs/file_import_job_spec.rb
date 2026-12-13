@@ -31,4 +31,20 @@ RSpec.describe FileImportJob do
     expect { described_class.perform_now(file_import.id) }.to have_enqueued_job(CsvChunkJob).exactly(:once)
     expect(file_import.reload).to have_attributes(status: "processing", total_rows: 1)
   end
+
+  it "keeps the reason when the CSV itself is wrong" do
+    file_import = create(:file_import)
+    file_import.source_file.attach(io: StringIO.new("\n"), filename: "blank.csv", content_type: "text/csv")
+
+    expect { described_class.perform_now(file_import.id) }.to raise_error(ArgumentError)
+    expect(file_import.reload.error_message).to eq("CSV is empty or has no header")
+  end
+
+  it "does not expose the text of an internal error" do
+    file_import = create(:file_import)
+    allow(ImportSourceOpener).to receive(:call).and_raise(IOError, "connection to 10.0.0.1 refused")
+
+    expect { described_class.perform_now(file_import.id) }.to raise_error(IOError)
+    expect(file_import.reload.error_message).to eq("IOError")
+  end
 end

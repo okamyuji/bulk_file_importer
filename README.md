@@ -139,6 +139,7 @@ make dev
 ## 冪等性の保証について
 
 - CSVの各行にはSHA-256ハッシュによる`idempotency_key`を付与しています。MySQLのUNIQUEインデックスと`upsert_all`（ON DUPLICATE KEY UPDATE）の組み合わせにより、ジョブが再実行された場合でもレコードが重複することはありません
+- 1つのファイルに全項目が同じ行が複数ある場合は、1件のレコードにまとめて保存します。`processed_rows`はまとめる前の行数です
 - BinaryChunkJobは行ロック（`SELECT ... FOR UPDATE`）を`ActiveRecord::Base.transaction`で囲み、TOCTOUを排除した上で`status: "processing"`に遷移させます
 - BinaryAssetは`idempotency_key`のunique indexに依存して`find_by` → `create!`/`update!`に分岐し、`ActiveRecord::RecordNotUnique`は1度だけリトライして既存行を更新するため、FileImportFinalizerJobが冪等に再実行できます
 - BinaryFileReassemblerはチャンクの`chunk_index`の通番性、`start_byte`/`end_byte`の隙間がないこと、`source_checksum`の一致を毎回検証してから再構成するため、途中で再実行されても整合性を破壊しません
@@ -156,7 +157,7 @@ make dev
 
 パスワード、JWTトークンの本体、CSVの行データ、ファイル内容は一切ログに出力されません。
 
-認証失敗時の`reasons`にはバリデーション属性名（例: `[:email, :password]`）のみを記録しており、`errors.full_messages`に含まれ得るユーザー入力（例: 入力されたメールアドレス）はログに残しません。
+サインアップ失敗時の`reasons`にはバリデーション属性名（例: `["email", "password"]`）、サインイン失敗時の`reasons`には理由の識別子（例: `["invalid"]`）のみを記録しており、`errors.full_messages`に含まれ得るユーザー入力（例: 入力されたメールアドレス）はログに残しません。
 
 ## サプライチェーン攻撃への対策について
 

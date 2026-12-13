@@ -68,7 +68,15 @@ RSpec.describe CsvChunkJob do
       expect { described_class.perform_now(chunk.id) }.to change(SalesRecord, :count).by(1)
 
       expect(chunk.reload).to have_attributes(status: "completed_with_errors", processed_rows: 1, failed_rows: 1)
-      expect(chunk.error_details.first["errors"].first).to match(/out of range/)
+      expect(chunk.error_details.first["errors"]).to eq(["could not be saved (ActiveModel::RangeError)"])
+    end
+
+    it "keeps the value out of the application log" do
+      allow(Rails.logger).to receive(:warn)
+      described_class.perform_now(chunk.id)
+      expect(Rails.logger).to have_received(:warn).with(
+        satisfy { |m| m.include?("ActiveModel::RangeError") && m.exclude?("9999999999") },
+      )
     end
   end
 

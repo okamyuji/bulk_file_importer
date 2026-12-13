@@ -49,6 +49,17 @@ RSpec.describe "Api::V1::Registrations", type: :request do
       expect(JSON.parse(response.body)["details"]).to eq(["Email is too long (maximum is 255 characters)"])
     end
 
+    it "returns 422 when the password contains NUL" do
+      post "/api/v1/registrations",
+           params: { user: { email: "nul@example.com", password: "pass\0word", name: "Nul" } }.to_json,
+           headers: {
+             "Content-Type" => "application/json",
+           }
+
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(JSON.parse(response.body)["details"]).to eq(["Password is invalid"])
+    end
+
     it "returns 422 when a concurrent sign-up takes the email after validation" do
       create(:user, email: "taken@example.com")
       allow_any_instance_of(User).to receive(:valid?).and_return(true)

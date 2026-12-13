@@ -15,12 +15,18 @@ class CsvChunkJob < ApplicationJob
   def perform(chunk_id)
     chunk = FileImportChunk.lock.find(chunk_id)
     Current.file_import_id = chunk.file_import_id
+    file_import = T.must(chunk.file_import)
     # Already-successful chunks are skipped to guarantee idempotency under Solid Queue's at-least-once delivery.
-    return if chunk.completed?
+    if chunk.completed?
+      # 前の実行が、残数を0にしてから完了処理を登録するまでの間に止まった場合。
+      if file_import.remaining_chunks.zero? && !file_import.completed?
+        FileImportFinalizerJob.perform_later(file_import.id)
+      end
+      return
+    end
 
     chunk.update!(status: "processing")
 
-    file_import = T.must(chunk.file_import)
     target_class = target_class_for(file_import.target_kind)
 
     csv_body = fetch_chunk_body(chunk)
@@ -61,12 +67,17 @@ class CsvChunkJob < ApplicationJob
     processed = total_in_chunk - invalid_count
     final_status = error_details.empty? ? "completed" : "completed_with_errors"
 
-    chunk.update!(
-      status: final_status,
-      processed_rows: processed,
-      failed_rows: invalid_count,
-      error_details: error_details,
-    )
+    # 別々に保存すると、間でワーカーが止まったときに残数が減らず、インポートがprocessingのまま残る。
+    last_chunk =
+      FileImportChunk.transaction do
+        chunk.update!(
+          status: final_status,
+          processed_rows: processed,
+          failed_rows: invalid_count,
+          error_details: error_details,
+        )
+        file_import.finish_one_chunk!
+      end
 
     AuditLogger.event(
       "csv_chunk.completed",
@@ -80,10 +91,13 @@ class CsvChunkJob < ApplicationJob
     broadcast_chunk_completed(chunk)
     # remaining_chunksを0にしたワーカーだけがFinalizerを起動する。
     # これでFinalizerのenqueue/実行回数がインポートあたり1回に収まる。
-    FileImportFinalizerJob.perform_later(file_import.id) if file_import.finish_one_chunk!
+    FileImportFinalizerJob.perform_later(file_import.id) if last_chunk
   rescue ActiveRecord::RecordNotFound
     raise
   rescue StandardError => e
+    # 行と残数は保存済みなので、失敗とは記録せず、再試行で完了処理だけを登録する。
+    raise unless last_chunk.nil?
+
     # Finalizerは未完了のチャンクがあると何もせず終わるため、enqueueより先にfailedを確定させる。
     record_chunk_failure(chunk_id, chunk, e, "csv_chunk.failed")
     # 再試行が残っている間に残数を減らすと、ほかのチャンクの完了前に0へ達し、
@@ -125,13 +139,18 @@ class CsvChunkJob < ApplicationJob
     target_class.upsert_all(attrs_list, returning: false)
     []
   rescue ActiveRecord::StatementInvalid, ActiveModel::RangeError => e
-    Rails.logger.warn("[CsvChunkJob] batch upsert failed, falling back row-by-row: #{e.message}")
+    Rails.logger.warn("[CsvChunkJob] batch upsert failed, falling back row-by-row: #{e.class.name}")
     fallback_failures = []
     attrs_list.each do |attrs|
       begin
         target_class.upsert(attrs)
       rescue StandardError => row_e
-        fallback_failures << { row: "db_fallback", errors: [row_e.message], idempotency_key: attrs[:idempotency_key] }
+        # error_detailsは利用者に返る。DBの例外文はテーブルの列名や値を含むので、クラス名だけを残す。
+        fallback_failures << {
+          row: "db_fallback",
+          errors: ["could not be saved (#{row_e.class.name})"],
+          idempotency_key: attrs[:idempotency_key],
+        }
       end
     end
     fallback_failures

@@ -46,8 +46,8 @@ class DeviseController
     def protect_from_forgery(**options); end
   end
 
-  sig { returns(String) }
-  def action_name; end
+  sig { returns(T.untyped) }
+  def warden; end
 
   sig { returns(ActionDispatch::Request) }
   def request; end
@@ -63,4 +63,9 @@ class DeviseController
 
   sig { params(status: T.untyped, options: T.untyped).void }
   def head(status, **options); end
+end
+
+# `devise`が実行時に読み込むモジュール。
+class User < ApplicationRecord
+  include Devise::Models::DatabaseAuthenticatable
 end

@@ -51,9 +51,64 @@ RSpec.describe "Api::V1::Sessions", type: :request do
       )
     end
 
-    it "returns 401 for a token that cannot be verified" do
-      delete "/api/v1/sessions", headers: { "Authorization" => "Bearer garbage" }
+    ["Bearer garbage", "Basic Zm9vOmJhcg==", "bearer garbage", "Bearer"].each do |authorization|
+      it "returns 401 for #{authorization.inspect}" do
+        events = audit_events { delete "/api/v1/sessions", headers: { "Authorization" => authorization } }
+
+        expect(response).to have_http_status(:unauthorized)
+        expect(events).to be_empty
+      end
+    end
+
+    %w[/api/v1/sessions.json /api/v1/sessions/ //api/v1/sessions].each do |path|
+      it "revokes the token when it is sent to #{path}" do
+        token, = Warden::JWTAuth::UserEncoder.new.call(create(:user), :user, nil)
+        headers = { "Authorization" => "Bearer #{token}" }
+
+        delete path, headers: headers
+        expect(response).to have_http_status(:no_content)
+
+        get "/api/v1/me", headers: headers
+        expect(response).to have_http_status(:unauthorized)
+      end
+    end
+
+    it "records the user of a token issued for an audience" do
+      user = create(:user)
+      token, = Warden::JWTAuth::UserEncoder.new.call(user, :user, "app")
+
+      events = audit_events { delete "/api/v1/sessions", headers: { "Authorization" => "Bearer #{token}" } }
+
+      expect(events).to contain_exactly(a_hash_including("event" => "auth.sign_out", "user_id" => user.id))
+    end
+  end
+
+  describe "POST /api/v1/sessions" do
+    def sign_in(email, password)
+      post "/api/v1/sessions",
+           params: { user: { email: email, password: password } }.to_json,
+           headers: {
+             "Content-Type" => "application/json",
+           }
+    end
+
+    it "records a failure without the email address" do
+      user = create(:user, email: "known@example.com")
+
+      events = audit_events { sign_in(user.email, "wrong") }
+
       expect(response).to have_http_status(:unauthorized)
+      expect(events).to contain_exactly(a_hash_including("event" => "auth.sign_in_failure", "reasons" => ["invalid"]))
+      expect(events.to_json).not_to include(user.email)
+    end
+
+    it "records a success once" do
+      user = create(:user, email: "known@example.com")
+
+      events = audit_events { sign_in(user.email, user.password) }
+
+      expect(response).to have_http_status(:ok)
+      expect(events.pluck("event")).to eq(["auth.sign_in_success"])
     end
   end
 end

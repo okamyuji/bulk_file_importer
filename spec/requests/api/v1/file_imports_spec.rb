@@ -138,11 +138,12 @@ RSpec.describe "Api::V1::FileImports", type: :request do
       expect(response).to have_http_status(:bad_request)
     end
 
-    it "returns 400 when the file name is not valid UTF-8" do
-      header = "recorded_on,customer_code,product_code,quantity,unit_price,amount,memo"
-      body = <<~MULTIPART.gsub("\n", "\r\n")
+    { "is not valid UTF-8" => "%FF.csv", "contains NUL" => "a%00.csv" }.each do |reason, file_name|
+      it "returns 400 when the file name #{reason}" do
+        header = "recorded_on,customer_code,product_code,quantity,unit_price,amount,memo"
+        body = <<~MULTIPART.gsub("\n", "\r\n")
         --b
-        Content-Disposition: form-data; name="file"; filename="%FF.csv"
+        Content-Disposition: form-data; name="file"; filename="#{file_name}"
         Content-Type: text/csv
 
         #{header}
@@ -152,9 +153,10 @@ RSpec.describe "Api::V1::FileImports", type: :request do
         sales_record
         --b--
       MULTIPART
-      headers = auth_headers(alice).merge("Content-Type" => "multipart/form-data; boundary=b")
-      post "/api/v1/file_imports", params: body, headers: headers
-      expect(response).to have_http_status(:bad_request)
+        headers = auth_headers(alice).merge("Content-Type" => "multipart/form-data; boundary=b")
+        post "/api/v1/file_imports", params: body, headers: headers
+        expect(response).to have_http_status(:bad_request)
+      end
     end
 
     it "returns 422 when the file name does not fit the column" do

@@ -24,6 +24,12 @@ class FileImport < ApplicationRecord
 
   scope :recent, -> { order(created_at: :desc) }
 
+  # error_messageは利用者に返る。ArgumentErrorは入力の誤りを伝える文なのでそのまま使い、
+  # ほかの例外文は接続先やバケット名を含み得るのでクラス名だけにする。
+  def self.public_error_message(error)
+    error.is_a?(ArgumentError) ? error.message : error.class.name
+  end
+
   def csv?
     input_kind == "csv"
   end

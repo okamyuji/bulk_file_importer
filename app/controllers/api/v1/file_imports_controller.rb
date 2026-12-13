@@ -23,8 +23,8 @@ module Api
 
         file = params.require(:file)
         raise ActionController::BadRequest, "file must be an upload" unless file.respond_to?(:tempfile)
-        unless file.original_filename.valid_encoding?
-          raise ActionController::BadRequest, "file name must be valid UTF-8"
+        if !file.original_filename.valid_encoding? || file.original_filename.include?("\0")
+          raise ActionController::BadRequest, "file name must be valid UTF-8 without NUL"
         end
 
         target_kind = params.require(:target_kind)

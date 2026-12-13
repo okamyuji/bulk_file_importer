@@ -35,7 +35,7 @@ class FileImportJob < ApplicationJob
     # チャンクが無いとFinalizerを起動するジョブも無い。
     FileImportFinalizerJob.perform_later(file_import.id) if result.total_chunks.zero?
   rescue StandardError => e
-    FileImport.where(id: file_import_id).update_all(status: "failed", error_message: e.message)
+    FileImport.where(id: file_import_id).update_all(status: "failed", error_message: FileImport.public_error_message(e))
     AuditLogger.event("file_import.splitting_failed", error_class: e.class.name, error_message: e.message[0, 200])
     raise
   end

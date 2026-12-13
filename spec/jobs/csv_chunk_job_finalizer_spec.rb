@@ -55,11 +55,38 @@ RSpec.describe CsvChunkJob, "finalizer enqueue rules" do
     chunks = 3.times.map { |i| make_chunk(i) }
     chunks.each { |c| described_class.perform_now(c.id) }
     expect(file_import.reload.remaining_chunks).to eq(0)
+    FileImportFinalizerJob.perform_now(file_import.id)
 
     # Solid Queueのat-least-once再配信: すでに完了したチャンクを
     # 再実行しても、カウンタを再度デクリメントしたりFinalizerを再enqueueしない。
     expect { described_class.perform_now(chunks[0].id) }.not_to(have_enqueued_job(FileImportFinalizerJob))
     expect(file_import.reload.remaining_chunks).to eq(0)
+  end
+
+  describe "when the worker stops around the last chunk" do
+    it "does not save the chunk as completed unless it is also counted down" do
+      chunk = make_chunk(0)
+      allow_any_instance_of(FileImport).to receive(:finish_one_chunk!).and_raise(Interrupt)
+
+      expect { described_class.perform_now(chunk.id) }.to raise_error(Interrupt)
+
+      expect(chunk.reload.status).to eq("processing")
+    end
+
+    it "enqueues the finalizer on the next run when the first run could not" do
+      file_import.update!(total_chunks: 1, remaining_chunks: 1)
+      chunk = make_chunk(0)
+      allow(FileImportFinalizerJob).to receive(:perform_later).and_raise(IOError, "queue is down")
+      described_class.perform_now(chunk.id)
+      expect(chunk.reload).to have_attributes(status: "completed", retry_count: 0)
+      expect(file_import.reload.remaining_chunks).to eq(0)
+
+      allow(FileImportFinalizerJob).to receive(:perform_later).and_call_original
+      expect { described_class.perform_now(chunk.id) }.to have_enqueued_job(FileImportFinalizerJob).exactly(:once)
+
+      file_import.update!(status: "completed")
+      expect { described_class.perform_now(chunk.id) }.not_to(have_enqueued_job(FileImportFinalizerJob))
+    end
   end
 
   describe "when a chunk fails" do
