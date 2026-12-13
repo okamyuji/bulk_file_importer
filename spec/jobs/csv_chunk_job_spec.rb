@@ -72,6 +72,31 @@ RSpec.describe CsvChunkJob do
     end
   end
 
+  context "when an unclosed quote swallows the following rows" do
+    let(:csv_body) do
+      "recorded_on,customer_code,product_code,quantity,unit_price,amount,memo\n" \
+        "2026-04-01,C001,P001,1,1,1,\"m1\n2026-04-02,C002,P001,1,1,1,m2\n2026-04-03,C003,P001,1,1,1,\"m3\"\n"
+    end
+
+    it "fails the joined row instead of saving it" do
+      expect { described_class.perform_now(chunk.id) }.not_to change(SalesRecord, :count)
+
+      expect(chunk.reload.error_details).to eq([{ "row" => 1, "errors" => ["row has an unclosed quote"] }])
+    end
+  end
+
+  context "when a quoted memo spans two lines" do
+    let(:csv_body) do
+      "recorded_on,customer_code,product_code,quantity,unit_price,amount,memo\n2026-04-01,C001,P001,1,1,1,\"a\nb\"\n"
+    end
+
+    it "saves the memo with the line break" do
+      described_class.perform_now(chunk.id)
+
+      expect(SalesRecord.last.memo).to eq("a\nb")
+    end
+  end
+
   context "when a row ends with extra commas" do
     let(:csv_body) do
       "recorded_on,customer_code,product_code,quantity,unit_price,amount,memo\n2026-04-01,C001,P001,1,1,1,ok,, \n"

@@ -34,6 +34,15 @@ RSpec.describe UploadFileClassifier do
     expect(result.input_kind).to eq("csv")
   end
 
+  it "does not read a CSV without LF whole to check its header" do
+    file = uploaded_file("cr.csv", "text/csv", csv_bytes.tr("\n", "\r") + ("x\r" * 100_000))
+    allow(file.tempfile).to receive(:gets).and_call_original
+
+    described_class.call(file: file, target_kind: "sales_record", requested_input_kind: "csv")
+
+    expect(file.tempfile).to have_received(:gets).with(CsvChunkSplitter::MAX_HEADER_BYTES)
+  end
+
   it "classifies a PNG as binary image" do
     file = uploaded_file("image.png", "image/png", png_bytes)
 

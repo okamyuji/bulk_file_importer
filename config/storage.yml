@@ -7,7 +7,7 @@ test:
 # Multipart Upload や CRC32 チェックサム検証も含めて挙動が一致する。
 amazon_minio:
   service: S3
-  endpoint: <%= ENV.fetch("S3_ENDPOINT", "http://localhost:4566") %>
+  endpoint: <%= ENV["S3_ENDPOINT"].presence || "http://localhost:4566" %>
   force_path_style: true
   access_key_id: <%= ENV.fetch("AWS_ACCESS_KEY_ID", "test") %>
   secret_access_key: <%= ENV.fetch("AWS_SECRET_ACCESS_KEY", "testtest1234") %>

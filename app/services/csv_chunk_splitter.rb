@@ -14,6 +14,8 @@ class CsvChunkSplitter
   # LFのないファイルを1行として丸ごとメモリに読まないための上限。
   MAX_HEADER_BYTES = 64.kilobytes
   MAX_LINE_BYTES = 1.megabyte
+  # ジョブは分割を丸ごとメモリに読むため、長い行が続くときは行数に達する前に区切る。
+  MAX_CHUNK_BYTES = 8.megabytes
 
   Result = Data.define(:total_rows, :total_chunks, :chunks)
 
@@ -38,6 +40,7 @@ class CsvChunkSplitter
     raise FileImport::InputError, "CSV lines must end with LF or CRLF" if header.chomp.include?("\r")
 
     buffer = []
+    chunk_bytes = header.bytesize
     row_number = 0
     chunks = []
     chunk_index = 0
@@ -48,11 +51,13 @@ class CsvChunkSplitter
 
       row_number += 1
       buffer << line
-      next if buffer.size < @chunk_size
+      chunk_bytes += line.bytesize
+      next if buffer.size < @chunk_size && chunk_bytes < MAX_CHUNK_BYTES
 
       chunks << flush_chunk(header, buffer, chunk_index, row_number)
       chunk_index += 1
       buffer = []
+      chunk_bytes = header.bytesize
     end
 
     if buffer.any?

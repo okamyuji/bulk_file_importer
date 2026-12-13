@@ -31,38 +31,8 @@ class CsvChunkJob < ApplicationJob
 
     csv_body = fetch_chunk_body(chunk)
 
-    valid_batch = []
-    error_details = []
-    total_in_chunk = 0
-    invalid_count = 0
-
-    CSV
-      .parse(csv_body, headers: true, liberal_parsing: true)
-      .each
-      .with_index(T.must(chunk.start_row)) do |row, row_num|
-        total_in_chunk += 1
-        result = map_and_validate(row, file_import, target_class, row_num)
-
-        if result[:ok]
-          valid_batch << result[:attrs]
-        else
-          invalid_count += 1
-          error_details << result[:error]
-        end
-
-        if valid_batch.size >= BATCH_SIZE
-          db_failures = flush_batch(target_class, valid_batch)
-          error_details.concat(db_failures)
-          invalid_count += db_failures.size
-          valid_batch = []
-        end
-      end
-
-    if valid_batch.any?
-      db_failures = flush_batch(target_class, valid_batch)
-      error_details.concat(db_failures)
-      invalid_count += db_failures.size
-    end
+    total_in_chunk, error_details = import_rows(csv_body, chunk, file_import, target_class)
+    invalid_count = error_details.size
 
     processed = total_in_chunk - invalid_count
     final_status = error_details.empty? ? "completed" : "completed_with_errors"
@@ -111,6 +81,27 @@ class CsvChunkJob < ApplicationJob
 
   private
 
+  # Returns [行数, 行ごとの失敗]
+  def import_rows(csv_body, chunk, file_import, target_class)
+    rows = CSV.parse(csv_body, headers: true, liberal_parsing: true)
+    valid_batch = []
+    error_details = []
+
+    rows
+      .each
+      .with_index(T.must(chunk.start_row)) do |row, row_num|
+        result = map_and_validate(row, file_import, target_class, row_num)
+        (result[:ok] ? valid_batch : error_details) << (result[:attrs] || result[:error])
+        next if valid_batch.size < BATCH_SIZE
+
+        error_details.concat(flush_batch(target_class, valid_batch))
+        valid_batch = []
+      end
+    error_details.concat(flush_batch(target_class, valid_batch)) if valid_batch.any?
+
+    [rows.size, error_details]
+  end
+
   def fetch_chunk_body(chunk)
     AppS3.client.get_object(bucket: AppS3.bucket, key: chunk.s3_key).body.read
   end
@@ -120,6 +111,10 @@ class CsvChunkJob < ApplicationJob
     # LFのファイルに混ざったCRは区切りにならず、次の行が余分な列として黙って消える。
     if row.fields.drop(row.headers.compact.size).any?(&:present?)
       raise CsvRowMapper::RowError, "row has more columns than the header"
+    end
+    # liberal_parsingは閉じ忘れた引用符を値に残し、次に引用符が出る行までを1つの列として読む。
+    if row.fields.any? { |f| f&.start_with?('"') && f.include?("\n") }
+      raise CsvRowMapper::RowError, "row has an unclosed quote"
     end
 
     attrs =

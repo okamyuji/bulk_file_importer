@@ -59,6 +59,14 @@ RSpec.describe CsvChunkSplitter do
     expect { call(StringIO.new("h\n" + ("x" * (1 << 20)) + "\n")) }.to raise_error(FileImport::InputError)
   end
 
+  it "starts a new chunk once a chunk holds 8 MB" do
+    line = ("x" * ((1 << 20) - 1)) + "\n"
+    rows =
+      lambda { |body| call(StringIO.new("h\n" + body), chunk_size: 2000).chunks.map { |c| [c.start_row, c.end_row] } }
+    expect(rows.call((line[2..] + (line * 7)) * 3)).to eq([[1, 8], [9, 16], [17, 24]])
+    expect(rows.call(line[3..] + (line * 8))).to eq([[1, 9]])
+  end
+
   it "accepts a CRLF file and a header that ends with CR" do
     expect(call(StringIO.new("h1,h2\r\nv1,v2\r\n")).total_rows).to eq(1)
     expect(call(StringIO.new("h1,h2\r")).total_rows).to eq(0)
