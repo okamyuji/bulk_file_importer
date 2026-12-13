@@ -91,6 +91,13 @@ RSpec.describe CsvChunkSplitter do
       expect(chunks("1,\"a\"\"\nb\"\n2,z\n", 1)[1]).to eq([[1, 1], [2, 2]])
     end
 
+    it "reads the fields from the start of the line" do
+      closed = ['"Tokyo,"', '"a"",",b', 'x"y,"z"', '"a" b,"c,"', ',"",""', '5",6"']
+      expect(chunks(closed.map { |l| "#{l}\n" }.join, 1)[1]).to eq((1..6).map { |n| [n, n] })
+      expect(chunks("5\",\"p\nq\"\n\"p\nq\",5\"\n3,z\n", 1)[1]).to eq([[1, 1], [2, 2], [3, 3]])
+      expect(chunks("\"a\" b,\"p\nq\"\n,\"r\ns\"\n", 1)[1]).to eq([[1, 1], [2, 2]])
+    end
+
     it "stops following a field after 255 more lines" do
       expect(chunks("1,\"p\n" + ("q\n" * 254) + "r\"\n2,z\n", 1)[1]).to eq([[1, 1], [2, 2]])
       expect(chunks("1,\"p\n" + ("q\n" * 255) + "2,z\n", 1)[1]).to eq([[1, 1], [2, 2]])

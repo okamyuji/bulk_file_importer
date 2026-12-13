@@ -17,7 +17,9 @@ class CsvChunkSplitter
   # ジョブは分割を丸ごとメモリに読むため、長い行が続くときは行数に達する前に区切る。
   MAX_CHUNK_BYTES = 8.megabytes
   # 行末で閉じていない引用符つきの列。列の途中で区切ると、分割全体が解析できなくなる。
-  OPEN_FIELD = /(?:\A|,)"[^"]*(?:""[^"]*)*\z/
+  # 値の中のカンマを列の区切りと読まないように、行頭から列を順に読む。
+  QUOTED = /"[^"]*+(?:""[^"]*+)*+/
+  OPEN_FIELD = /\A(?:(?:#{QUOTED}"[^,]*+|[^",][^,]*+|),)*+#{QUOTED}\z/
   # 列は255字までなので、これより続く引用符は閉じ忘れとみなす。
   MAX_FIELD_BREAKS = 255
 
@@ -87,7 +89,7 @@ class CsvChunkSplitter
 
   # 開いたままの列が、この行末までに何回改行したか。閉じていれば0。
   def field_breaks(line, breaks)
-    open = breaks.zero? ? line.match?(OPEN_FIELD) : line.count('"').even?
+    open = (breaks.zero? ? line : "\"#{line}").match?(OPEN_FIELD)
     open && breaks < MAX_FIELD_BREAKS ? breaks + 1 : 0
   end
 
