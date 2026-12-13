@@ -19,4 +19,8 @@ class User < ApplicationRecord
   def password=(value)
     value.to_s.include?("\0") ? @password = value : super
   end
+
+  def valid_password?(password)
+    !password.to_s.include?("\0") && super
+  end
 end

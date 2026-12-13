@@ -2,6 +2,10 @@
 # frozen_string_literal: true
 
 class FileImport < ApplicationRecord
+  # アップロードされたファイルの誤り。文面は利用者にそのまま返る。
+  class InputError < ArgumentError
+  end
+
   INPUT_KINDS = %w[csv binary].freeze
   CSV_TARGET_KINDS = %w[sales_record ledger_entry].freeze
   BINARY_TARGET_KINDS = %w[binary_asset].freeze
@@ -24,10 +28,9 @@ class FileImport < ApplicationRecord
 
   scope :recent, -> { order(created_at: :desc) }
 
-  # error_messageは利用者に返る。ArgumentErrorは入力の誤りを伝える文なのでそのまま使い、
-  # ほかの例外文は接続先やバケット名を含み得るのでクラス名だけにする。
+  # error_messageは利用者に返る。ライブラリの例外文は接続先や設定を含み得るのでクラス名だけにする。
   def self.public_error_message(error)
-    error.is_a?(ArgumentError) ? error.message : error.class.name
+    error.is_a?(InputError) ? error.message : error.class.name
   end
 
   def csv?

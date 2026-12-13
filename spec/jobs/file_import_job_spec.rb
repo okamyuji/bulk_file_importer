@@ -40,6 +40,14 @@ RSpec.describe FileImportJob do
     expect(file_import.reload.error_message).to eq("CSV is empty or has no header")
   end
 
+  it "does not expose the text of an ArgumentError raised by a library" do
+    file_import = create(:file_import)
+    allow(ImportSourceOpener).to receive(:call).and_raise(ArgumentError, "missing required parameter params[:bucket]")
+
+    expect { described_class.perform_now(file_import.id) }.to raise_error(ArgumentError)
+    expect(file_import.reload.error_message).to eq("ArgumentError")
+  end
+
   it "does not expose the text of an internal error" do
     file_import = create(:file_import)
     allow(ImportSourceOpener).to receive(:call).and_raise(IOError, "connection to 10.0.0.1 refused")

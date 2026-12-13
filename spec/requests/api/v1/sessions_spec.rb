@@ -102,6 +102,15 @@ RSpec.describe "Api::V1::Sessions", type: :request do
       expect(events.to_json).not_to include(user.email)
     end
 
+    it "rejects a password containing NUL like any wrong password" do
+      user = create(:user, email: "known@example.com")
+
+      events = audit_events { sign_in(user.email, "#{user.password}\0") }
+
+      expect(response).to have_http_status(:unauthorized)
+      expect(events).to contain_exactly(a_hash_including("event" => "auth.sign_in_failure", "reasons" => ["invalid"]))
+    end
+
     it "records a success once" do
       user = create(:user, email: "known@example.com")
 

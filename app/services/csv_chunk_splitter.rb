@@ -29,7 +29,7 @@ class CsvChunkSplitter
 
   def call
     header = @io.gets
-    raise ArgumentError, "CSV is empty or has no header" if header.nil? || header.strip.empty?
+    raise FileImport::InputError, "CSV is empty or has no header" if header.nil? || header.strip.empty?
 
     buffer = []
     row_number = 0

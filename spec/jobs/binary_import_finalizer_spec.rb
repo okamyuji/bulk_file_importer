@@ -87,6 +87,15 @@ RSpec.describe FileImportFinalizerJob, "binary imports" do
     expect(BinaryAsset.where(file_import: file_import).pluck(:status)).to eq(["completed"])
   end
 
+  it "does not expose the text of an internal error" do
+    make_chunk(0, "aaa")
+    allow(BinaryFileReassembler).to receive(:call).and_raise(IOError, "connection to 10.0.0.1 refused")
+
+    expect { described_class.perform_now(file_import.id) }.to raise_error(IOError)
+
+    expect(file_import.reload).to have_attributes(status: "failed", error_message: "IOError")
+  end
+
   it "does not reassemble when a chunk failed" do
     make_chunk(0, "aaa")
     make_chunk(1, "bbbb", status: "failed")

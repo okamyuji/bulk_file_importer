@@ -73,6 +73,13 @@ RSpec.describe CsvChunkJob, "finalizer enqueue rules" do
       expect(chunk.reload.status).to eq("processing")
     end
 
+    it "does not enqueue the finalizer for a completed chunk while others remain" do
+      chunk = make_chunk(0)
+      described_class.perform_now(chunk.id)
+
+      expect { described_class.perform_now(chunk.id) }.not_to(have_enqueued_job(FileImportFinalizerJob))
+    end
+
     it "enqueues the finalizer on the next run when the first run could not" do
       file_import.update!(total_chunks: 1, remaining_chunks: 1)
       chunk = make_chunk(0)
