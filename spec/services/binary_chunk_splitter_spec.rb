@@ -43,6 +43,6 @@ RSpec.describe BinaryChunkSplitter do
   end
 
   it "fails on an empty file" do
-    expect { call("") }.to raise_error(ArgumentError, /empty/)
+    expect { call("") }.to raise_error(FileImport::InputError, /empty/)
   end
 end

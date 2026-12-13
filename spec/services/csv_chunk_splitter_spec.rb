@@ -24,7 +24,18 @@ RSpec.describe CsvChunkSplitter do
   end
 
   it "fails on an empty file" do
-    expect { call(StringIO.new("")) }.to raise_error(ArgumentError, /no header/)
+    expect { call(StringIO.new("")) }.to raise_error(FileImport::InputError, /no header/)
+  end
+
+  it "reports a row that is not UTF-8 as an input error" do
+    shift_jis = "東京\n".encode("Shift_JIS").b
+
+    ["h\n".b + shift_jis, "h\na,".b + shift_jis, "h\nabc\xFF\n".b].each do |bytes|
+      expect { call(StringIO.new(bytes.force_encoding("UTF-8"))) }.to raise_error(
+        FileImport::InputError,
+        "CSV is not valid UTF-8",
+      )
+    end
   end
 
   it "produces a single chunk for an under-size file" do

@@ -29,7 +29,7 @@ class CsvChunkSplitter
 
   def call
     header = @io.gets
-    raise FileImport::InputError, "CSV is empty or has no header" if header.nil? || header.strip.empty?
+    raise FileImport::InputError, "CSV is empty or has no header" if header.nil? || blank_line?(header)
 
     buffer = []
     row_number = 0
@@ -37,7 +37,7 @@ class CsvChunkSplitter
     chunk_index = 0
 
     @io.each_line do |line|
-      next if line.strip.empty?
+      next if blank_line?(line)
 
       row_number += 1
       buffer << line
@@ -57,6 +57,12 @@ class CsvChunkSplitter
   end
 
   private
+
+  def blank_line?(line)
+    raise FileImport::InputError, "CSV is not valid UTF-8" unless line.valid_encoding?
+
+    line.strip.empty?
+  end
 
   def flush_chunk(header, buffer, chunk_index, end_row)
     key = "#{@s3_prefix}/chunk_#{chunk_index.to_s.rjust(6, "0")}.csv"
