@@ -102,6 +102,24 @@ RSpec.describe "Api::V1::Sessions", type: :request do
       expect(events.to_json).not_to include(user.email)
     end
 
+    it "does not record a token error message as a reason" do
+      events =
+        audit_events do
+          post "/api/v1/sessions.json",
+               params: {
+                 user: {
+                 },
+               },
+               headers: {
+                 "Authorization" => "Bearer garbage",
+               },
+               as: :json
+        end
+
+      expect(response).to have_http_status(:unauthorized)
+      expect(events).to contain_exactly(a_hash_including("event" => "auth.sign_in_failure", "reasons" => []))
+    end
+
     it "rejects a password containing NUL like any wrong password" do
       user = create(:user, email: "known@example.com")
 

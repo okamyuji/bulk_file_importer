@@ -16,7 +16,9 @@ class CsvChunkSplitter
   MAX_LINE_BYTES = 1.megabyte
   # ジョブは分割を丸ごとメモリに読むため、長い行が続くときは行数に達する前に区切る。
   MAX_CHUNK_BYTES = 8.megabytes
-  # 行末で閉じていない引用符つきの列。列の途中で区切ると、分割全体が解析できなくなる。
+  # 列の途中で区切ると分割全体が解析できなくなるため、列が閉じるまで待つ上限。
+  MAX_OPEN_CHUNK_BYTES = 16.megabytes
+  # 行末で閉じていない引用符つきの列。
   # 値の中のカンマを列の区切りと読まないように、行頭から列を順に読む。
   QUOTED = /"[^"]*+(?:""[^"]*+)*+/
   OPEN_FIELD = /\A(?:(?:#{QUOTED}"[^,]*+|[^",][^,]*+|),)*+#{QUOTED}\z/
@@ -61,7 +63,8 @@ class CsvChunkSplitter
       breaks = field_breaks(line, breaks)
       buffer << line
       chunk_bytes += line.bytesize
-      next if chunk_bytes < MAX_CHUNK_BYTES && (breaks.positive? || row_number - start_row + 1 < @chunk_size)
+      next if breaks.positive? && chunk_bytes < MAX_OPEN_CHUNK_BYTES
+      next if chunk_bytes < MAX_CHUNK_BYTES && row_number - start_row + 1 < @chunk_size
 
       chunks << flush_chunk(header, buffer, chunk_index, start_row, row_number)
       start_row = row_number + 1

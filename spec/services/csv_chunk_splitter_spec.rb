@@ -103,9 +103,15 @@ RSpec.describe CsvChunkSplitter do
       expect(chunks("1,\"p\n" + ("q\n" * 255) + "2,z\n", 1)[1]).to eq([[1, 1], [2, 2]])
     end
 
-    it "still splits at 8 MB" do
+    it "finishes an open field past 8 MB" do
       line = ("x" * ((1 << 20) - 1)) + "\n"
-      expect(chunks("1,\"p\n" + (line * 9), 1)[1]).to eq([[1, 1], [2, 2]])
+      expect(chunks("1,\"p\n" + (line * 9) + "q\"\n2,z\n", 2000)[1]).to eq([[1, 1], [2, 2]])
+    end
+
+    it "splits an open field at 16 MB" do
+      line = ("x" * ((1 << 20) - 1)) + "\n"
+      expect(chunks("1,\"p\n" + line[9..] + (line * 16), 1)[1]).to eq([[1, 1], [2, 2]])
+      expect(chunks("1,\"p\n" + line[10..] + (line * 16), 1)[1]).to eq([[1, 1]])
     end
   end
 

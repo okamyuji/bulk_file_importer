@@ -10,7 +10,7 @@ module Api
       def create
         # superのauthenticate!は失敗するとここへ戻らずに401を返す。
         unless warden.authenticate(auth_options)
-          AuditLogger.event("auth.sign_in_failure", reasons: [warden.message].compact)
+          AuditLogger.event("auth.sign_in_failure", reasons: [warden.message].grep(Symbol))
         end
         super
       end
