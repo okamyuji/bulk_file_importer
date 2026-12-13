@@ -191,7 +191,7 @@ make quality
 
 ### 前提
 
-- `make setup` が終わっていること（FlociとMySQLのコンテナを起動し、`bin/rails db:prepare` を完了した状態）
+- MySQLを起動してから`make setup`を実行し、`bin/rails db:prepare`まで終わっていること
 - `make dev` で、Rails、Solid Queue、Viteが起動していること
 
 ### 一括実行

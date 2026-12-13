@@ -45,6 +45,20 @@ RSpec.describe CsvChunkSplitter do
     )
   end
 
+  it "does not read a file without LF into memory to reject it" do
+    io = StringIO.new("h1,h2\r" + ("\u3042,1\r" * 100_000))
+    expect { call(io) }.to raise_error(FileImport::InputError, "CSV lines must end with LF or CRLF")
+    expect(io.pos).to be < 100_000
+  end
+
+  it "rejects a line longer than 1 MB without reading the rest" do
+    io = StringIO.new("h\n" + ("x" * (4 << 20)))
+    expect { call(io) }.to raise_error(FileImport::InputError, "CSV line is longer than 1 MB")
+    expect(io.pos).to be < (2 << 20)
+    expect(call(StringIO.new("h\n" + ("x" * ((1 << 20) - 1)) + "\ny\n")).total_rows).to eq(2)
+    expect { call(StringIO.new("h\n" + ("x" * (1 << 20)) + "\n")) }.to raise_error(FileImport::InputError)
+  end
+
   it "accepts a CRLF file and a header that ends with CR" do
     expect(call(StringIO.new("h1,h2\r\nv1,v2\r\n")).total_rows).to eq(1)
     expect(call(StringIO.new("h1,h2\r")).total_rows).to eq(0)

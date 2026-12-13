@@ -11,6 +11,10 @@ class CsvChunkSplitter
   CHUNK_SIZE = 2000
 
   Chunk = Data.define(:index, :start_row, :end_row, :s3_key, :byte_size)
+  # LFのないファイルを1行として丸ごとメモリに読まないための上限。
+  MAX_HEADER_BYTES = 64.kilobytes
+  MAX_LINE_BYTES = 1.megabyte
+
   Result = Data.define(:total_rows, :total_chunks, :chunks)
 
   class << self
@@ -28,7 +32,7 @@ class CsvChunkSplitter
   end
 
   def call
-    header = @io.gets
+    header = @io.gets(MAX_HEADER_BYTES)
     raise FileImport::InputError, "CSV is empty or has no header" if header.nil? || blank_line?(header)
     # getsはCRで区切らないため、ファイル全体が見出しになり0行で完了してしまう。
     raise FileImport::InputError, "CSV lines must end with LF or CRLF" if header.chomp.include?("\r")
@@ -38,7 +42,8 @@ class CsvChunkSplitter
     chunks = []
     chunk_index = 0
 
-    @io.each_line do |line|
+    @io.each_line(MAX_LINE_BYTES + 1) do |line|
+      raise FileImport::InputError, "CSV line is longer than 1 MB" if line.bytesize > MAX_LINE_BYTES
       next if blank_line?(line)
 
       row_number += 1

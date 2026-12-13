@@ -58,6 +58,32 @@ RSpec.describe CsvChunkJob do
     expect(chunk.reload).to have_attributes(processed_rows: 2, failed_rows: 2, error_details: first_errors)
   end
 
+  context "when a CR inside an LF file joins two rows" do
+    let(:csv_body) do
+      "recorded_on,customer_code,product_code,quantity,unit_price,amount,memo\n" \
+        "2026-04-01,C001,P001,1,1,1,m1\r2026-04-02,C002,P001,1,1,1,m2\n2026-04-03,C003,P001,1,1,1,m3\n"
+    end
+
+    it "fails the joined row instead of dropping the second one" do
+      described_class.perform_now(chunk.id)
+
+      expect(chunk.reload).to have_attributes(processed_rows: 1, failed_rows: 1)
+      expect(chunk.error_details).to eq([{ "row" => 1, "errors" => ["row has more columns than the header"] }])
+    end
+  end
+
+  context "when a row ends with extra commas" do
+    let(:csv_body) do
+      "recorded_on,customer_code,product_code,quantity,unit_price,amount,memo\n2026-04-01,C001,P001,1,1,1,ok,, \n"
+    end
+
+    it "ignores the blank columns" do
+      described_class.perform_now(chunk.id)
+
+      expect(chunk.reload).to have_attributes(status: "completed", processed_rows: 1)
+    end
+  end
+
   context "when one row is out of the column range" do
     let(:csv_body) do
       "recorded_on,customer_code,product_code,quantity,unit_price,amount,memo\n" \

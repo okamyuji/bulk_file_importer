@@ -117,6 +117,11 @@ class CsvChunkJob < ApplicationJob
 
   # Returns { ok: true, attrs: } or { ok: false, error: { row:, errors: [...] } }
   def map_and_validate(row, file_import, target_class, row_num)
+    # LFのファイルに混ざったCRは区切りにならず、次の行が余分な列として黙って消える。
+    if row.fields.drop(row.headers.compact.size).any?(&:present?)
+      raise CsvRowMapper::RowError, "row has more columns than the header"
+    end
+
     attrs =
       CsvRowMapper.call(target_kind: file_import.target_kind, row: row.to_h, base_key: file_import.idempotency_key)
 
