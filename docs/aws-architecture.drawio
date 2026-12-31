@@ -46,7 +46,7 @@
                 <mxCell id="web_task" value="Web Service&#xa;Rails 8 + Puma&#xa;1 vCPU / 2 GB&#xa;Health: /up" style="outlineConnect=0;fontColor=#232F3E;gradientColor=none;fillColor=#D86613;strokeColor=none;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=10;fontStyle=0;aspect=fixed;pointerEvents=1;shape=mxgraph.aws4.ecs_task;" parent="1" vertex="1">
                     <mxGeometry x="300" y="490" width="55" height="55" as="geometry"/>
                 </mxCell>
-                <mxCell id="worker_task" value="Worker Service&#xa;Solid Queue&#xa;0.5 vCPU / 1 GB&#xa;Auto Scale 1-4" style="outlineConnect=0;fontColor=#232F3E;gradientColor=none;fillColor=#D86613;strokeColor=none;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=10;fontStyle=0;aspect=fixed;pointerEvents=1;shape=mxgraph.aws4.ecs_task;" parent="1" vertex="1">
+                <mxCell id="worker_task" value="Worker Service&#xa;Solid Queue&#xa;1 vCPU / 2 GB&#xa;Auto Scale 2-4" style="outlineConnect=0;fontColor=#232F3E;gradientColor=none;fillColor=#D86613;strokeColor=none;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=10;fontStyle=0;aspect=fixed;pointerEvents=1;shape=mxgraph.aws4.ecs_task;" parent="1" vertex="1">
                     <mxGeometry x="530" y="490" width="55" height="55" as="geometry"/>
                 </mxCell>
                 <mxCell id="sg_web" value="SG: rails-web&#xa;IN 3000 from ALB" style="text;html=1;fontSize=8;fontStyle=2;align=center;fillColor=#FFF2CC;strokeColor=#D6B656;rounded=1;verticalAlign=middle;" parent="1" vertex="1">

@@ -32,7 +32,7 @@ require_relative "../lib/cpu_concurrency"
 threads_count = CpuConcurrency.puma_threads
 threads threads_count, threads_count
 
-# WEB_CONCURRENCY が未設定なら CpuConcurrency.cpus - 1 を使う (最低 1)。
+# WEB_CONCURRENCY が未設定なら worker を fork せず、1 プロセスで動かす。
 workers Integer(ENV.fetch("WEB_CONCURRENCY")) if ENV["WEB_CONCURRENCY"]
 
 # `bind` で 0.0.0.0:PORT に明示バインドする。

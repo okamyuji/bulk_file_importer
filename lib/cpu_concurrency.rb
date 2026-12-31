@@ -11,12 +11,12 @@ require "etc"
 # - ローカル開発環境（macOS など）では `Etc.nprocessors` をそのまま使う。
 # - すべての値は ENV で上書き可能で、ENV が指定されたらそれを最優先する。
 #
-# ECS Fargate 標準タスクサイズに対する想定値:
+# ECS Fargate 標準タスクサイズに対する値 (workers は Solid Queue のプロセス数、pool は 1 プロセスあたり):
 #   0.5 vCPU → cpus=1 → workers=1, threads=2, pool=4
 #   1   vCPU → cpus=1 → workers=1, threads=2, pool=4
-#   2   vCPU → cpus=2 → workers=1, threads=4, pool=6
-#   4   vCPU → cpus=4 → workers=3, threads=4, pool=20
-#   8   vCPU → cpus=8 → workers=7, threads=8, pool=72 (要 RDS パラメータ調整)
+#   2   vCPU → cpus=2 → workers=1, threads=2, pool=4
+#   4   vCPU → cpus=4 → workers=2, threads=4, pool=6
+#   8   vCPU → cpus=8 → workers=4, threads=8, pool=10
 module CpuConcurrency
   module_function
 

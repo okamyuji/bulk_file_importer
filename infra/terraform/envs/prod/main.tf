@@ -223,8 +223,8 @@ module "ecs_service_worker" {
   task_role_arn      = module.iam.task_role_arn
   execution_role_arn = module.iam.execution_role_arn
   ecr_image_uri      = var.ecr_image_uri
-  cpu                = 512
-  memory             = 1024
+  cpu                = 1024
+  memory             = 2048
   desired_count      = 2
   min_capacity       = 2
   max_capacity       = 4
