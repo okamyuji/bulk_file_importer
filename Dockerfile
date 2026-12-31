@@ -95,6 +95,7 @@ RUN pnpm run build && rm -rf node_modules
 # ビルドターゲットのアーキテクチャ（aarch64-linux-gnu / x86_64-linux-gnu）が
 # 異なっても COPY のパスを 1 行で固定できるよう、シェルが使える builder で
 # `/opt/native-libs/<arch>-linux-gnu/` 配下に必要な .so だけ集約する。
+# caching_sha2_password.so は MySQL 8.0 以降の既定の認証で実行時に読み込まれ、ldd には出ない。
 FROM gems AS native-libs
 
 RUN set -eux; \
@@ -102,7 +103,8 @@ RUN set -eux; \
     arch_name=$(basename "$arch_dir"); \
     target="/opt/native-libs/${arch_name}"; \
     mkdir -p "$target"; \
-    cp -av "$arch_dir/libmariadb.so."* "$target/"
+    cp -av "$arch_dir/libmariadb.so."* "$target/"; \
+    install -D -t "$target/libmariadb3/plugin" "$arch_dir/libmariadb3/plugin/caching_sha2_password.so"
 
 # ---------------------------------------------------------------------------
 # Stage 3: build — gems + アプリコード + フロント dist を組み立てて precompile
