@@ -26,9 +26,7 @@ RSpec.describe AppDbUser do
     described_class.grant!(**{ env: env }.merge(overrides))
   end
 
-  before do
-    connection.execute("CREATE TABLE IF NOT EXISTS #{table} (id INT PRIMARY KEY, name VARCHAR(20))")
-  end
+  before { connection.execute("CREATE TABLE IF NOT EXISTS #{table} (id INT PRIMARY KEY, name VARCHAR(20))") }
 
   after do
     connection.execute("DROP TABLE IF EXISTS #{table}")
@@ -37,7 +35,14 @@ RSpec.describe AppDbUser do
 
   describe ".configured_databases" do
     it "lists the four databases of the current environment" do
-      expect(databases).to eq(%w[bulk_file_importer_test bulk_file_importer_test_cache bulk_file_importer_test_queue bulk_file_importer_test_cable])
+      expect(databases).to eq(
+        %w[
+          bulk_file_importer_test
+          bulk_file_importer_test_cache
+          bulk_file_importer_test_queue
+          bulk_file_importer_test_cable
+        ],
+      )
     end
   end
 
@@ -54,7 +59,7 @@ RSpec.describe AppDbUser do
 
       client.query("INSERT INTO #{table} (id, name) VALUES (1, 'a')")
       client.query("UPDATE #{table} SET name = 'b' WHERE id = 1")
-      expect(client.query("SELECT name FROM #{table}").to_a).to eq([ { "name" => "b" } ])
+      expect(client.query("SELECT name FROM #{table}").to_a).to eq([{ "name" => "b" }])
       client.query("DELETE FROM #{table} WHERE id = 1")
       expect(client.query("SELECT COUNT(*) AS n FROM #{table}").first["n"]).to eq(0)
     end
@@ -63,7 +68,10 @@ RSpec.describe AppDbUser do
       grant
       client = connect_as(username, password)
 
-      expect { client.query("CREATE TABLE app_db_user_spec_denied (id INT)") }.to raise_error(Mysql2::Error, /command denied/)
+      expect { client.query("CREATE TABLE app_db_user_spec_denied (id INT)") }.to raise_error(
+        Mysql2::Error,
+        /command denied/,
+      )
       expect { client.query("DROP TABLE #{table}") }.to raise_error(Mysql2::Error, /command denied/)
     end
 
@@ -73,7 +81,9 @@ RSpec.describe AppDbUser do
       grants = connection.select_values("SHOW GRANTS FOR #{connection.quote(username)}@'%'")
       expect(grants).to contain_exactly(
         "GRANT USAGE ON *.* TO `#{username}`@`%`",
-        *%w[test test\\_cache test\\_queue test\\_cable].map { |suffix| "GRANT SELECT, INSERT, UPDATE, DELETE ON `bulk\\_file\\_importer\\_#{suffix}`.* TO `#{username}`@`%`" }
+        *%w[test test\\_cache test\\_queue test\\_cable].map do |suffix|
+          "GRANT SELECT, INSERT, UPDATE, DELETE ON `bulk\\_file\\_importer\\_#{suffix}`.* TO `#{username}`@`%`"
+        end,
       )
     end
 
@@ -130,22 +140,28 @@ RSpec.describe AppDbUser do
     it "raises AppDbUser::Error without a cause when MySQL rejects a 33-character user name" do
       too_long_user = "u#{SecureRandom.hex(16)}"
 
-      expect { described_class.grant!(env: env.merge("DATABASE_APP_USERNAME" => too_long_user)) }
-        .to raise_error(described_class::Error, /too long for user name/) { |error|
-          expect(error.cause).to be_nil
-          expect(error.message).not_to include(password)
-        }
+      expect { described_class.grant!(env: env.merge("DATABASE_APP_USERNAME" => too_long_user)) }.to raise_error(
+        described_class::Error,
+        /too long for user name/,
+      ) { |error|
+        expect(error.cause).to be_nil
+        expect(error.message).not_to include(password)
+      }
     end
 
     it "masks the raw and the escaped password when MySQL quotes the statement" do
       quoted_password = "#{SecureRandom.hex(8)}'x"
       escaped = connection.quote(quoted_password)[1..-2]
       allow(connection).to receive(:execute).and_call_original
-      allow(connection).to receive(:execute).with(/\ACREATE USER/)
-        .and_raise(ActiveRecord::StatementInvalid, "near '#{escaped}' and '#{quoted_password}'")
+      allow(connection).to receive(:execute).with(/\ACREATE USER/).and_raise(
+        ActiveRecord::StatementInvalid,
+        "near '#{escaped}' and '#{quoted_password}'",
+      )
 
-      expect { described_class.grant!(env: env.merge("DATABASE_APP_PASSWORD" => quoted_password)) }
-        .to raise_error(described_class::Error, "near '[FILTERED]' and '[FILTERED]'")
+      expect { described_class.grant!(env: env.merge("DATABASE_APP_PASSWORD" => quoted_password)) }.to raise_error(
+        described_class::Error,
+        "near '[FILTERED]' and '[FILTERED]'",
+      )
     end
 
     it "does not log the password" do
@@ -161,13 +177,17 @@ RSpec.describe AppDbUser do
 
     %w[DATABASE_APP_USERNAME DATABASE_APP_PASSWORD].each do |key|
       it "raises when #{key} is missing" do
-        expect { described_class.grant!(env: env.except(key)) }
-          .to raise_error(described_class::Error, "#{key} is not set")
+        expect { described_class.grant!(env: env.except(key)) }.to raise_error(
+          described_class::Error,
+          "#{key} is not set",
+        )
       end
 
       it "raises when #{key} is blank" do
-        expect { described_class.grant!(env: env.merge(key => "  ")) }
-          .to raise_error(described_class::Error, "#{key} is not set")
+        expect { described_class.grant!(env: env.merge(key => "  ")) }.to raise_error(
+          described_class::Error,
+          "#{key} is not set",
+        )
       end
     end
 
@@ -175,8 +195,10 @@ RSpec.describe AppDbUser do
       current_user = connection.select_value("SELECT CURRENT_USER()").rpartition("@").first
       allow(connection).to receive(:execute).and_call_original
 
-      expect { described_class.grant!(env: env.merge("DATABASE_APP_USERNAME" => current_user)) }
-        .to raise_error(described_class::Error, /must differ from the connecting user/)
+      expect { described_class.grant!(env: env.merge("DATABASE_APP_USERNAME" => current_user)) }.to raise_error(
+        described_class::Error,
+        /must differ from the connecting user/,
+      )
       expect(connection).not_to have_received(:execute).with(/USER/)
     end
   end
@@ -191,14 +213,19 @@ RSpec.describe AppDbUser do
       created_users << username
       stub_const("ENV", ENV.to_h.merge(env))
 
-      expect { Rake::Task["db:grant_app_user"].invoke }.to output(/Granted SELECT, INSERT, UPDATE, DELETE on bulk_file_importer_test/).to_stdout
+      expect { Rake::Task["db:grant_app_user"].invoke }.to output(
+        /Granted SELECT, INSERT, UPDATE, DELETE on bulk_file_importer_test/,
+      ).to_stdout
       expect(connect_as(username, password).query("SELECT 1 AS one").first["one"]).to eq(1)
     end
 
     it "fails with a clear message when the environment is missing" do
       stub_const("ENV", ENV.to_h.except("DATABASE_APP_USERNAME", "DATABASE_APP_PASSWORD"))
 
-      expect { Rake::Task["db:grant_app_user"].invoke }.to raise_error(AppDbUser::Error, "DATABASE_APP_USERNAME is not set")
+      expect { Rake::Task["db:grant_app_user"].invoke }.to raise_error(
+        AppDbUser::Error,
+        "DATABASE_APP_USERNAME is not set",
+      )
     end
   end
 end

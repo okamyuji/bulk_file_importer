@@ -9,7 +9,7 @@
 require "fileutils"
 
 size_mb = Integer(ARGV[0])
-out     = ARGV[1]
+out = ARGV[1]
 FileUtils.mkdir_p(File.dirname(out))
 
 magic = "\xFF\xD8\xFF\xE0".b
