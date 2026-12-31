@@ -10,7 +10,7 @@ require "date"
 require "fileutils"
 
 rows = Integer(ARGV[0])
-out  = ARGV[1]
+out = ARGV[1]
 FileUtils.mkdir_p(File.dirname(out))
 
 base = Date.new(2024, 1, 1)
@@ -18,9 +18,9 @@ File.open(out, "w") do |f|
   f.puts "recorded_on,customer_code,product_code,quantity,unit_price,amount,memo"
   rows.times do |i|
     d = base + (i % 365)
-    cust = "C#{(i % 1000).to_s.rjust(4, '0')}"
-    prod = "P#{(i % 500).to_s.rjust(4, '0')}"
-    qty  = (i % 9) + 1
+    cust = "C#{(i % 1000).to_s.rjust(4, "0")}"
+    prod = "P#{(i % 500).to_s.rjust(4, "0")}"
+    qty = (i % 9) + 1
     price = 100 + (i % 90)
     amount = qty * price
     f.puts "#{d.iso8601},#{cust},#{prod},#{qty},#{price}.00,#{amount}.00,row#{i}"

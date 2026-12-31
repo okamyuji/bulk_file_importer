@@ -4,7 +4,8 @@
 # web と worker が接続する DML 専用の MySQL ユーザーを作り、パスワードと権限を揃える。
 # DDL 権限を持つユーザー（本番では Aurora のマスター）で接続して呼ぶ。
 module AppDbUser
-  class Error < StandardError; end
+  class Error < StandardError
+  end
 
   PRIVILEGES = "SELECT, INSERT, UPDATE, DELETE"
 
@@ -20,7 +21,7 @@ module AppDbUser
     statements = [
       "CREATE USER IF NOT EXISTS #{account} IDENTIFIED BY #{connection.quote(password)}",
       "ALTER USER #{account} IDENTIFIED BY #{connection.quote(password)}",
-      *databases.map { |db| "GRANT #{PRIVILEGES} ON #{quote_database(connection, db)}.* TO #{account}" }
+      *databases.map { |db| "GRANT #{PRIVILEGES} ON #{quote_database(connection, db)}.* TO #{account}" },
     ]
     statements.each { |sql| execute_redacted(connection, sql, password) }
   end
@@ -46,7 +47,7 @@ module AppDbUser
   def execute_redacted(connection, sql, password)
     ActiveRecord::Base.logger.silence { connection.execute(sql) }
   rescue ActiveRecord::StatementInvalid => e
-    secrets = [ connection.quote(password)[1..-2], password ]
+    secrets = [connection.quote(password)[1..-2], password]
     raise Error, secrets.reduce(e.message) { |message, secret| message.gsub(secret, "[FILTERED]") }, cause: nil
   end
 end

@@ -21,8 +21,8 @@ module CpuConcurrency
   module_function
 
   CGROUP_V2_CPU_MAX = "/sys/fs/cgroup/cpu.max"
-  CGROUP_V1_QUOTA   = "/sys/fs/cgroup/cpu/cpu.cfs_quota_us"
-  CGROUP_V1_PERIOD  = "/sys/fs/cgroup/cpu/cpu.cfs_period_us"
+  CGROUP_V1_QUOTA = "/sys/fs/cgroup/cpu/cpu.cfs_quota_us"
+  CGROUP_V1_PERIOD = "/sys/fs/cgroup/cpu/cpu.cfs_period_us"
 
   THREADS_MIN = 2
   THREADS_MAX = 8

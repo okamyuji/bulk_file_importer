@@ -33,9 +33,7 @@ threads_count = CpuConcurrency.puma_threads
 threads threads_count, threads_count
 
 # WEB_CONCURRENCY が未設定なら CpuConcurrency.cpus - 1 を使う (最低 1)。
-if ENV["WEB_CONCURRENCY"]
-  workers Integer(ENV.fetch("WEB_CONCURRENCY"))
-end
+workers Integer(ENV.fetch("WEB_CONCURRENCY")) if ENV["WEB_CONCURRENCY"]
 
 # `bind` で 0.0.0.0:PORT に明示バインドする。
 # DHI 移行ガイドのとおり `port` と `bind` を両方書くと同一ポートに 2 重バインドし

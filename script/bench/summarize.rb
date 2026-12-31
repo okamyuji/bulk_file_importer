@@ -7,8 +7,8 @@
 OUT_DIR = ENV.fetch("BENCH_OUT", "tmp/bench/results")
 
 LABELS_TO_FILENAME = {
-  "csv_100k"  => "sales_100k.csv",
-  "csv_1m"    => "sales_1m.csv",
+  "csv_100k" => "sales_100k.csv",
+  "csv_1m" => "sales_1m.csv",
   "img_small" => "img_small.jpg",
   "img_large" => "img_large.jpg",
 }
@@ -16,10 +16,12 @@ LABELS_TO_FILENAME = {
 def parse_result(label)
   path = File.join(OUT_DIR, "result_#{label}.txt")
   return nil unless File.exist?(path)
-  File.foreach(path).each_with_object({}) do |line, h|
-    k, _, v = line.chomp.partition("=")
-    h[k] = v
-  end
+  File
+    .foreach(path)
+    .each_with_object({}) do |line, h|
+      k, _, v = line.chomp.partition("=")
+      h[k] = v
+    end
 end
 
 def fmt_mb(kb) = (kb.to_i / 1024.0).round(1)
@@ -35,10 +37,10 @@ LABELS_TO_FILENAME.each do |label, filename|
   res = parse_result(label) || {}
   chunks = FileImportChunk.where(file_import_id: fi.id)
   first_chunk_at = chunks.minimum(:created_at)
-  last_chunk_at  = chunks.maximum(:updated_at)
-  split_seconds  = first_chunk_at ? (first_chunk_at - fi.created_at).to_f.round(3) : nil
+  last_chunk_at = chunks.maximum(:updated_at)
+  split_seconds = first_chunk_at ? (first_chunk_at - fi.created_at).to_f.round(3) : nil
   process_seconds = (first_chunk_at && last_chunk_at) ? (last_chunk_at - first_chunk_at).to_f.round(3) : nil
-  total_e2e      = (fi.updated_at - fi.created_at).to_f.round(3)
+  total_e2e = (fi.updated_at - fi.created_at).to_f.round(3)
 
   puts "==== #{label} (id=#{fi.id}) ===="
   puts "  status              : #{fi.status}"
@@ -57,14 +59,14 @@ LABELS_TO_FILENAME.each do |label, filename|
       puts "  reassembled_key     : #{b.reassembled_s3_key}"
     end
   end
-  puts "  upload_seconds      : #{res['upload_seconds']}"
+  puts "  upload_seconds      : #{res["upload_seconds"]}"
   puts "  split_seconds       : #{split_seconds}"
   puts "  process_seconds     : #{process_seconds}"
   puts "  total_seconds       : #{total_e2e}"
 
-  if res['worker_rss_before_kb']
-    wb, wp, wa = res.values_at('worker_rss_before_kb', 'worker_rss_peak_kb', 'worker_rss_after_kb').map(&:to_i)
-    pb, pp, pa = res.values_at('puma_rss_before_kb', 'puma_rss_peak_kb', 'puma_rss_after_kb').map(&:to_i)
+  if res["worker_rss_before_kb"]
+    wb, wp, wa = res.values_at("worker_rss_before_kb", "worker_rss_peak_kb", "worker_rss_after_kb").map(&:to_i)
+    pb, pp, pa = res.values_at("puma_rss_before_kb", "puma_rss_peak_kb", "puma_rss_after_kb").map(&:to_i)
     puts "  worker_rss          : before=#{fmt_mb(wb)}MB peak=#{fmt_mb(wp)}MB after=#{fmt_mb(wa)}MB delta_peak=+#{fmt_mb(wp - wb)}MB"
     puts "  puma_rss            : before=#{fmt_mb(pb)}MB peak=#{fmt_mb(pp)}MB after=#{fmt_mb(pa)}MB delta_peak=+#{fmt_mb(pp - pb)}MB"
   end
